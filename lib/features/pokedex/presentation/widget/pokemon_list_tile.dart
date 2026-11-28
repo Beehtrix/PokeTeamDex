@@ -352,6 +352,11 @@ class _PokemonListTileState extends ConsumerState<PokemonListTile> {
                                 fallbackUrl,
                               ],
                               fit: BoxFit.contain,
+                              // Compact mode shows icons: keep box-icon
+                              // scale for every source (#333).
+                              scale: isCompact
+                                  ? IconScale.relative
+                                  : IconScale.none,
                               errorWidget: (_) => Icon(
                                 Icons.catching_pokemon,
                                 size: imageSize,

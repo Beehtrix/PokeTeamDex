@@ -129,14 +129,43 @@ String? _buildShowdownSpriteUrl(String psName, int gen, {bool shiny = false}) {
 
 /// Per-game PokéAPI icon folders (relative to `sprites/pokemon/versions/`),
 /// in display-preference order. Mirrors the backend's `_ICON_VERSION_KEYS`.
-/// All three use the small pixel "box icon" style. No single folder covers
-/// every variety (Megas: gen VII only, G-Max: Sword/Shield only, Gen 9:
-/// Scarlet/Violet only), so widgets walk [iconUrlCandidates] on 404.
+/// The fallback for names missing from [BoxIconMap]. The folders don't share
+/// a scale — Sword/Shield icons are 68×68 (PokeSprite's art plus padding),
+/// gen VII 40×30, and Scarlet/Violet's are tightly cropped HD renders that
+/// fill their canvas — so relative-scale widgets normalise them via
+/// [iconSourceOf] (#333). No single folder covers every variety, so widgets
+/// walk [iconUrlCandidates] on 404.
 const List<String> kIconFolders = [
   'generation-viii/sword-shield/icons',
   'generation-vii/icons',
   'generation-ix/scarlet-violet/icons',
 ];
+
+/// How an image URL's pixels relate to the 68×56 box-icon scale (#333).
+enum IconSource {
+  /// PokeSprite / bamq box icon — the reference scale.
+  boxIcon,
+
+  /// PokéAPI Sword/Shield icon: same art and pixel scale as PokeSprite on a
+  /// 68×68 canvas, so it's drawn at box-icon pixel scale, not fitted.
+  swshIcon,
+
+  /// Anything else (front sprites, Scarlet/Violet renders, gen VII icons):
+  /// no shared pixel scale, so it's cropped and fitted to a typical icon size.
+  other,
+}
+
+/// Classifies [url] for scale normalisation; see [IconSource].
+IconSource iconSourceOf(String url) {
+  if (url.contains('/msikma/pokesprite/') ||
+      url.contains('/bamq/pokemon-sprites/')) {
+    return IconSource.boxIcon;
+  }
+  if (url.contains('/versions/generation-viii/sword-shield/icons/')) {
+    return IconSource.swshIcon;
+  }
+  return IconSource.other;
+}
 
 /// Folders that held icons in the past and were removed upstream. URLs that
 /// still point here (backend `/resolved` cache, Hive fallback cache) are

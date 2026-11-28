@@ -251,11 +251,14 @@ def _build_showdown_sprite_url(
         return f"{_SHOWDOWN_CDN}/{dir_name}/{ps_name}.png"
 
 
-# Per-game PokéAPI icon folders, in display-preference order. All three share
-# the small pixel "box icon" style. The old generation-viii/icons folder was
-# deleted upstream (PokeAPI/sprites#295, #327); no single folder covers every
-# variety (Megas: gen VII only, G-Max: Sword/Shield only, Gen 9: Scarlet/Violet
-# only), so the Flutter client walks this same chain on 404.
+# Per-game PokéAPI icon folders, in display-preference order — the fallback
+# for names missing from the PokeSprite/bamq map (#231). They don't share a
+# scale: Sword/Shield icons are 68×68 (PokeSprite's art plus padding), gen VII
+# 40×30, and Scarlet/Violet's are tightly cropped HD renders that fill their
+# canvas; the Flutter client normalises them (#333). The old
+# generation-viii/icons folder was deleted upstream (PokeAPI/sprites#295,
+# #327); no single folder covers every variety, so the Flutter client walks
+# this same chain on 404.
 _ICON_VERSION_KEYS: tuple[tuple[str, str | None], ...] = (
     ("generation-viii", "sword-shield"),
     ("generation-vii", None),

@@ -3,6 +3,35 @@ import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
+    show IconSource, iconSourceOf;
+
+/// How [FallbackNetworkImage] scales Pokémon icons into its box (#231, #333).
+enum IconScale {
+  /// Plain [BoxFit] of the whole image — for artwork, sprites, etc.
+  none,
+
+  /// Crop every image to its opaque pixels and fit that to the box, so every
+  /// Pokémon fills it. Used by team rows.
+  fill,
+
+  /// Keep the box icons' relative scale (big Pokémon big, small ones small)
+  /// and bring every fallback to it: Sword/Shield icons are drawn at box-icon
+  /// pixel scale, and other images (front sprites, Scarlet/Violet renders)
+  /// are cropped and fitted to [kFallbackIconFill] of the box — about the
+  /// size of a fully evolved Pokémon's box icon. Used by Pokédex icon lists
+  /// and the move/item/ability cross-reference lists.
+  relative,
+}
+
+/// Box icons share a 68×56 canvas; [IconScale.relative] draws Sword/Shield
+/// icons (same art, 68×68 canvas) at the pixel scale this canvas would get.
+const Size kBoxIconCanvas = Size(68, 56);
+
+/// Fraction of the box a non-box-icon fallback is fitted to under
+/// [IconScale.relative]. PokeSprite's Mega icons fill about 0.45–0.6 of the
+/// canvas width and 0.45–0.5 of its height (measured, #333).
+const double kFallbackIconFill = 0.5;
 
 /// A [CachedNetworkImage] that walks an ordered list of [urls], moving to the
 /// next one whenever the current one fails to load (404, decode error, …).
@@ -10,12 +39,8 @@ import 'package:flutter/material.dart';
 ///
 /// Used for Pokémon icons: no single PokeAPI icon folder covers every variety
 /// (see `iconUrlCandidates` in `sprite_url_builder.dart`), so callers pass
-/// the icon candidates followed by any sprite fallbacks.
-///
-/// With [trimTransparent], the loaded image is cropped to its non-transparent
-/// pixels before [fit] is applied, so every Pokémon fills the box regardless
-/// of how much empty canvas its icon has ("fill" scale, #231). Used by team
-/// rows; Pokédex lists keep the icons' relative scale.
+/// the icon candidates followed by any sprite fallbacks. [scale] controls how
+/// icons from mixed sources are sized; see [IconScale].
 class FallbackNetworkImage extends StatelessWidget {
   final List<String> urls;
   final double? width;
@@ -25,7 +50,7 @@ class FallbackNetworkImage extends StatelessWidget {
   final int? memCacheHeight;
   final WidgetBuilder? placeholder;
   final WidgetBuilder errorWidget;
-  final bool trimTransparent;
+  final IconScale scale;
 
   const FallbackNetworkImage({
     super.key,
@@ -37,7 +62,7 @@ class FallbackNetworkImage extends StatelessWidget {
     this.memCacheWidth,
     this.memCacheHeight,
     this.placeholder,
-    this.trimTransparent = false,
+    this.scale = IconScale.none,
   });
 
   @override
@@ -48,44 +73,95 @@ class FallbackNetworkImage extends StatelessWidget {
 
   Widget _build(BuildContext context, List<String> list, int i) {
     if (i >= list.length) return errorWidget(context);
+    final url = list[i];
+    final layout = _layoutFor(url);
     return CachedNetworkImage(
-      imageUrl: list[i],
+      imageUrl: url,
       width: width,
       height: height,
       fit: fit,
-      // Trimming crops then upscales, so decode at native size — a
-      // decode-time downscale would blur the pixel art before the crop.
-      memCacheWidth: trimTransparent ? null : memCacheWidth,
-      memCacheHeight: trimTransparent ? null : memCacheHeight,
-      imageBuilder: trimTransparent
-          ? (ctx, provider) => _TrimmedImage(
-              cacheKey: list[i],
+      // Custom layouts crop and/or upscale, so decode at native size — a
+      // decode-time downscale would blur the pixel art first.
+      memCacheWidth: layout == null ? memCacheWidth : null,
+      memCacheHeight: layout == null ? memCacheHeight : null,
+      imageBuilder: layout == null
+          ? null
+          : (ctx, provider) => _TrimmedImage(
+              cacheKey: url,
               provider: provider,
               width: width,
               height: height,
               fit: fit,
-            )
-          : null,
+              layout: layout,
+            ),
       placeholder: placeholder == null ? null : (ctx, _) => placeholder!(ctx),
       errorWidget: (ctx, _, _) => _build(ctx, list, i + 1),
     );
   }
+
+  /// null = plain [CachedNetworkImage] rendering.
+  IconLayout? _layoutFor(String url) => switch (scale) {
+    IconScale.none => null,
+    IconScale.fill => const IconLayout.trim(1),
+    IconScale.relative => switch (iconSourceOf(url)) {
+      IconSource.boxIcon => null,
+      IconSource.swshIcon => const IconLayout.pixelScale(kBoxIconCanvas),
+      IconSource.other => const IconLayout.trim(kFallbackIconFill),
+    },
+  };
 }
 
-/// Paints [provider] cropped to its opaque bounding box. Bounds are computed
-/// once per [cacheKey] and memoised — icons are tiny, so the scan is cheap.
+/// How [_TrimmedImage] places an image in its box.
+@immutable
+class IconLayout {
+  /// Crop to opaque pixels, then fit into [fill] × the box.
+  final double fill;
+
+  /// When set, skip cropping and draw at the pixel scale an image of this
+  /// size would get when fitted to the box.
+  final Size? pixelRef;
+
+  const IconLayout.trim(this.fill) : pixelRef = null;
+  const IconLayout.pixelScale(Size ref) : fill = 1, pixelRef = ref;
+
+  bool get trims => pixelRef == null;
+
+  /// Size to draw a [src]-sized image (already cropped if [trims]) in [box].
+  Size destinationSize(Size src, Size box, BoxFit fit) {
+    final ref = pixelRef;
+    if (ref != null) {
+      final k = applyBoxFit(fit, ref, box).destination.width / ref.width;
+      return src * k;
+    }
+    return applyBoxFit(fit, src, box * fill).destination;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is IconLayout && other.fill == fill && other.pixelRef == pixelRef;
+
+  @override
+  int get hashCode => Object.hash(fill, pixelRef);
+}
+
+/// Paints [provider] per [layout] — cropped to its opaque bounding box when
+/// [IconLayout.trims]. Bounds are computed once per [cacheKey] and memoised;
+/// icons are tiny, so the scan is cheap.
 class _TrimmedImage extends StatefulWidget {
   final String cacheKey;
   final ImageProvider provider;
   final double? width;
   final double? height;
   final BoxFit fit;
+  final IconLayout layout;
+
   const _TrimmedImage({
     required this.cacheKey,
     required this.provider,
     required this.width,
     required this.height,
     required this.fit,
+    required this.layout,
   });
 
   /// cacheKey → opaque bounds (null entry = fully transparent / unreadable).
@@ -110,16 +186,18 @@ class _TrimmedImageState extends State<_TrimmedImage> {
   @override
   void didUpdateWidget(_TrimmedImage old) {
     super.didUpdateWidget(old);
-    if (old.provider != widget.provider || old.cacheKey != widget.cacheKey) {
-      _resolve();
+    if (old.provider != widget.provider ||
+        old.cacheKey != widget.cacheKey ||
+        old.layout != widget.layout) {
+      _resolve(force: true);
     }
   }
 
-  void _resolve() {
+  void _resolve({bool force = false}) {
     final stream = widget.provider.resolve(
       createLocalImageConfiguration(context),
     );
-    if (stream.key == _stream?.key) return;
+    if (!force && stream.key == _stream?.key) return;
     _unlisten();
     _stream = stream;
     _listener = ImageStreamListener(_onImage);
@@ -141,19 +219,21 @@ class _TrimmedImageState extends State<_TrimmedImage> {
       image.width.toDouble(),
       image.height.toDouble(),
     );
-    Rect? src;
-    if (_TrimmedImage._bounds.containsKey(widget.cacheKey)) {
-      src = _TrimmedImage._bounds[widget.cacheKey];
-    } else {
-      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      src = data == null
-          ? null
-          : opaqueBounds(
-              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-              image.width,
-              image.height,
-            );
-      _TrimmedImage._bounds[widget.cacheKey] = src;
+    Rect? src = full;
+    if (widget.layout.trims) {
+      if (_TrimmedImage._bounds.containsKey(widget.cacheKey)) {
+        src = _TrimmedImage._bounds[widget.cacheKey];
+      } else {
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        src = data == null
+            ? null
+            : opaqueBounds(
+                data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+                image.width,
+                image.height,
+              );
+        _TrimmedImage._bounds[widget.cacheKey] = src;
+      }
     }
     if (!mounted) return;
     setState(() => _src = src ?? full);
@@ -175,7 +255,17 @@ class _TrimmedImageState extends State<_TrimmedImage> {
       height: widget.height,
       child: info == null || src == null
           ? null
-          : CustomPaint(painter: _TrimmedPainter(info.image, src, widget.fit)),
+          // Size.infinite → take the box's (bounded) max size, also when
+          // the caller passes no width/height (Pokédex tiles).
+          : CustomPaint(
+              size: Size.infinite,
+              painter: _TrimmedPainter(
+                info.image,
+                src,
+                widget.fit,
+                widget.layout,
+              ),
+            ),
     );
   }
 }
@@ -209,15 +299,18 @@ class _TrimmedPainter extends CustomPainter {
   final ui.Image image;
   final Rect src;
   final BoxFit fit;
+  final IconLayout layout;
 
-  _TrimmedPainter(this.image, this.src, this.fit);
+  _TrimmedPainter(this.image, this.src, this.fit, this.layout);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final fitted = applyBoxFit(fit, src.size, size).destination;
-    final dst = Alignment.center.inscribe(fitted, Offset.zero & size);
+    final dstSize = layout.destinationSize(src.size, size, fit);
+    final dst = Alignment.center.inscribe(dstSize, Offset.zero & size);
     // Upscaled pixel art stays crisp; downscaled HD renders stay smooth.
-    final upscaling = fitted.width >= src.width;
+    final upscaling = dstSize.width >= src.width;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     canvas.drawImageRect(
       image,
       src,
@@ -225,9 +318,13 @@ class _TrimmedPainter extends CustomPainter {
       Paint()
         ..filterQuality = upscaling ? FilterQuality.none : FilterQuality.medium,
     );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_TrimmedPainter old) =>
-      old.image != image || old.src != src || old.fit != fit;
+      old.image != image ||
+      old.src != src ||
+      old.fit != fit ||
+      old.layout != layout;
 }

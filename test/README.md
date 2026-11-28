@@ -57,7 +57,7 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `sprite_resolver_test.dart` | — | Thin-wrapper passthrough to `PokemonDataResolver` |
 | `resolved_pokemon_provider_test.dart` | — | `resolvedPokemonProvider` — Hive cache → backend → PokéAPI fallback ordering |
 | `linkable_slots_provider_test.dart` | 4 | `linkableSlotsProvider` — regional-form (Alolan/Galarian/etc.) cross-species matching by suffix, single-form branch fallback, plain same-species linking |
-| `opaque_bounds_test.dart` | 4 | `opaqueBounds()` — alpha bounding box used to crop icon padding for team-row "fill" icons (#231) |
+| `icon_scale_test.dart` | 10 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / other); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts |
 
 ---
 

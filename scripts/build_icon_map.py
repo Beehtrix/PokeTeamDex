@@ -95,6 +95,9 @@ SPECIES_SUFFIX_OVERRIDES: dict[str, dict[str, str]] = {
     "pumpkaboo": {"small": "$", "large": "$", "super": "$"},
     "maushold": {"family-of-three": "$"},   # bamq's bare "maushold" is the family of three
     "ogerpon": {"": "teal-mask"},           # default variety has no mask suffix
+    # Both styles share one icon outside Gigantamax (Sword/Shield's icons are
+    # byte-identical); PokeSprite only splits the G-Max forms.
+    "urshifu": {"rapid-strike": "$"},
 }
 
 # Full PokéAPI name → (source, slug). Highest priority; for names whose
