@@ -13,7 +13,7 @@ Stateless REST API for PokeTeamDex. Stores team data in PostgreSQL and exposes a
 | ORM | SQLAlchemy 2.0 (async) |
 | DB | PostgreSQL 16 |
 | Migrations | Alembic |
-| Auth | JWT via `python-jose`, bcrypt password hashing |
+| Auth | JWT (HS256) via `PyJWT`, bcrypt password hashing |
 | Server | Uvicorn |
 | Container | Docker + Docker Compose |
 

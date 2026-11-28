@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from jose import jwt
+import jwt
 
 from app.core.config import settings
 
@@ -23,6 +23,11 @@ def create_access_token(subject: str) -> str:
 
 
 def decode_access_token(token: str) -> str:
-    """Returns the subject (user id) or raises JWTError."""
+    """Returns the subject (user id) or raises jwt.InvalidTokenError.
+
+    InvalidTokenError covers a bad signature, an expired token (exp is
+    verified by default) and malformed tokens. Only the configured HMAC
+    algorithm is accepted.
+    """
     payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
     return payload["sub"]
