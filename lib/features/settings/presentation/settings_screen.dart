@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/database/repositories/app_config_repository.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
+import 'package:poke_team_dex/features/settings/presentation/credits_sheet.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
 import 'package:poke_team_dex/services/sync/sync_status.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -302,6 +303,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _SectionHeader('About'),
           const SizedBox(height: 8),
           _AppVersionTile(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.favorite_outline),
+            title: const Text('Credits & data sources'),
+            subtitle: const Text(
+                'PokéAPI, PokéSprite, Pokémon Showdown and more'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showCreditsSheet(context),
+          ),
         ],
       ),
     );

@@ -92,4 +92,14 @@ Set `GITHUB_TOKEN` if the unauthenticated GitHub API rate limit is hit.
 - When PokéAPI adds new Pokémon or forms
 - When the uncovered list shows a name that needs an entry in one of the override tables
 
-Expected uncovered names (no icon in either repo — they use the PokéAPI icon fallback): Legends Z-A Megas, Appletun-G-Max, Koraidon/Miraidon ride modes, Gimmighoul-Roaming, Urshifu-Rapid-Strike.
+Expected uncovered names (no icon in either repo — they use the PokéAPI icon fallback): Legends Z-A Megas, Zygarde-Mega, Appletun-G-Max, Koraidon/Miraidon ride modes, Gimmighoul-Roaming.
+
+### Updating a pinned SHA
+
+Pinned URLs never break: raw.githubusercontent.com serves a commit's files forever, so an upstream rename or force-push can't 404 the icons the app already uses. Bump a SHA only to pick up new icons (e.g. bamq adding Legends Z-A Megas).
+
+1. Pick the new commit on the upstream repo and update `SOURCES["ps"|"bq"]["sha"]` in the script.
+2. Run `python scripts/build_icon_map.py`, then review `git diff shared/pokesprite_icons.json` and the printed uncovered list. A renamed upstream file shows up as a name that dropped out of the map; add an override for it.
+3. Commit the script and the map together, and open a PR.
+4. After merge: redeploy the backend and flush the resolved cache (`DELETE /admin/cache/pokemon?all=true`) so cached rows pick up the new URLs. The Flutter app gets the new map with its next release (it's a bundled asset). Until then it keeps using the old SHA's URLs, which still work.
+5. If the upstream licence or credits changed, update the root README's Data Sources table and `kCredits` in `lib/features/settings/presentation/credits_sheet.dart`.
