@@ -263,6 +263,7 @@ class _PokemonTile extends ConsumerWidget {
         width: 40,
         height: 30,
         fit: BoxFit.contain,
+        scale: IconScale.relative,
         errorWidget: (_) => Icon(Icons.catching_pokemon,
             size: 28,
             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4)),

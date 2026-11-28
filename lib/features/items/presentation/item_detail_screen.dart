@@ -427,6 +427,7 @@ class _HeldByTileState extends ConsumerState<_HeldByTile> {
             width: 40,
             height: 30,
             fit: BoxFit.contain,
+            scale: IconScale.relative,
             errorWidget: (_) => Icon(Icons.catching_pokemon,
                 size: 28,
                 color: colorScheme.onSurfaceVariant
