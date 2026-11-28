@@ -17,6 +17,7 @@ import 'package:poke_team_dex/database/repositories/pokemon_instance_repository.
 import 'package:poke_team_dex/database/repositories/team_slot_repository.dart';
 import 'package:poke_team_dex/database/database_providers.dart';
 import 'package:poke_team_dex/features/auth/providers/auth_provider.dart';
+import 'package:poke_team_dex/features/settings/presentation/credits_sheet.dart';
 import 'package:poke_team_dex/router/app_router.dart';
 import 'package:poke_team_dex/services/api/team_sync_api.dart';
 import 'package:poke_team_dex/services/sync/sync_providers.dart';
@@ -132,6 +133,7 @@ void main() async {
   };
 
   AppLogger().i('App starting');
+  registerThirdPartyLicenses();
 
   // window_manager must be initialised before runApp on desktop.
   if (TrayService.isSupported) {

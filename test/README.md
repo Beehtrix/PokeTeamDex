@@ -12,6 +12,7 @@ test/
 ├── widget/                         # Flutter widget tests — in-memory Drift DB
 ├── integration/                    # Multi-layer tests against real Drift DB
 ├── services/pokemon_resolved/      # Backend-resolved Pokémon data layer tests
+├── features/                       # Per-feature provider / widget tests
 └── helpers/                        # Shared test utilities
 ```
 
@@ -106,8 +107,19 @@ Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/servi
 |------|---------------|
 | `models_test.dart` | `AbilityInfo`, `MoveLearnDetail`, `MoveSummary`, `SpriteUrlsFull`, `PokemonResolvedBackendResponse` JSON parsing and `toPokemonEntry()`/`toPokemonSpeciesEntry()`/`toCosmeticForms()` conversion |
 | `pokemon_backend_repository_test.dart` | HTTP calls to `GET /pokemon/{id}/resolved` and sub-endpoints |
-| `sprite_url_builder_icon_test.dart` | Icon URL selection after the upstream removal of `generation-viii/icons` (#327): `iconUrlCandidates()` folder chain (incl. legacy-URL rewrite and `female/`), `buildIconUrl()`, `apiIconUrl()` preference order; box icons (#332): `BoxIconMap` lookup, priority over the PokéAPI icon for base/Mega/G-Max/variety/Gen 9/form-entry cosmetic, PokéAPI fallback for uncovered names (Z-A Mega, Unown-B) ; shiny/female box icons (#334): `BoxIconMap` variants, `iconShiny`/`iconFemale`/`iconFemaleShiny` from the map, PokéAPI female ignored for covered names, uncovered names keep PokéAPI female + shiny front sprite, form-entry shiny |
+| `sprite_url_builder_icon_test.dart` | Icon URL selection after the upstream removal of `generation-viii/icons` (#327): `iconUrlCandidates()` folder chain (incl. legacy-URL rewrite and `female/`), `buildIconUrl()`, `apiIconUrl()` preference order; box icons (#332): `BoxIconMap` lookup, priority over the PokéAPI icon for base/Mega/G-Max/variety/Gen 9/form-entry cosmetic, PokéAPI fallback for uncovered names (Z-A Mega, Unown-B); shiny/female box icons (#334): `BoxIconMap` variants, `iconShiny`/`iconFemale`/`iconFemaleShiny` from the map, PokéAPI female ignored for covered names, uncovered names keep PokéAPI female + shiny front sprite, form-entry shiny |
 | `resolved_pokemon_provider_test.dart` | `resolvedPokemonProvider` overriding `pokemonResolvedCacheProvider`/`pokemonBackendRepositoryProvider` to exercise the PokéAPI fallback path without Hive or a live backend |
+
+---
+
+## Feature Tests (`test/features/`)
+
+| File | What it covers |
+|------|---------------|
+| `abilities/abilities_provider_test.dart` | Abilities list provider |
+| `items/items_provider_test.dart` | Items list provider |
+| `moves/moves_provider_test.dart` | Moves list provider |
+| `settings/credits_sheet_test.dart` | Credits list names every icon source and the trademark notice; every credit URL is https; `registerThirdPartyLicenses()` adds PokéSprite's MIT licence (#335) |
 
 ---
 
