@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:poke_team_dex/database/app_database.dart';
 
-bool debugMode = false;
+bool debugMode = true;
 const _kApiBaseUrl = 'api_base_url';
 const _kUseFormatSprites = 'use_format_sprites';
 const _kSeedColor = 'seed_color';

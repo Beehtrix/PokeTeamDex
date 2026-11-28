@@ -1422,6 +1422,12 @@ class _SlotSprite extends ConsumerWidget {
       // falling back to the full-size game sprite.
       child: FallbackNetworkImage(
         urls: [
+          // Shiny slots try the shiny box icons first (female, then
+          // regular) and fall back to the non-shiny chain (#334).
+          if (slot.isShiny) ...[
+            if (isFemale) ?resolved?.spriteUrls.iconFemaleShiny,
+            ?resolved?.spriteUrls.iconShiny,
+          ],
           // Female slots try female → male per icon folder, so a missing
           // female icon falls back to the same game's male icon first.
           ...genderedIconUrlCandidates(
@@ -1543,7 +1549,12 @@ class _SlotSpriteFormAware extends ConsumerWidget {
     // Each icon URL expands to every PokeAPI icon folder (#327) — G-Max
     // icons only exist in Sword/Shield, Megas only in gen VII.
     Widget buildImage(double scale) => FallbackNetworkImage(
-          urls: [...iconUrlCandidates(iconUrl), spriteFallback],
+          urls: [
+            // Shiny box icon of the active form first (#334).
+            if (slot.isShiny) ?activeSpriteSource?.iconShiny,
+            ...iconUrlCandidates(iconUrl),
+            spriteFallback,
+          ],
           width: width * scale,
           height: height * scale,
           fit: BoxFit.contain,

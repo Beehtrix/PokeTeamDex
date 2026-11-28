@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart';
+import 'package:poke_team_dex/services/pokemon_resolved/models.dart' show SpriteUrlsFull;
 
 // Icon URL selection after PokeAPI/sprites removed generation-viii/icons (#327).
 const _v =
@@ -255,7 +256,21 @@ void main() {
       expect(urls.icon, buildIconUrl('201-b', 9));
     });
 
-    test('iconFemale is unchanged (female/shiny box icons are #334)', () {
+    // ── Shiny + female box icons (#334) ──────────────────────────────────
+
+    test('BoxIconMap builds shiny and female variants, null when missing', () {
+      expect(boxIcons.urlFor('pikachu', shiny: true), '$ps/shiny/pikachu.png');
+      expect(boxIcons.urlFor('pikachu', female: true), '$ps/regular/female/pikachu.png');
+      expect(boxIcons.urlFor('pikachu', shiny: true, female: true),
+          '$ps/shiny/female/pikachu.png');
+      expect(boxIcons.urlFor('indeedee-female', shiny: true),
+          '$ps/shiny/female/indeedee.png');
+      expect(boxIcons.urlFor('charizard-mega-x', female: true), isNull);
+      expect(boxIcons.contains('pikachu'), isTrue);
+      expect(boxIcons.contains('garchomp-mega-z'), isFalse);
+    });
+
+    test('variety shiny/female icons come from the box-icon map', () {
       final urls = buildVarietySpriteUrls(
         sprites: sprites(swsh: 's', swshFemale: 'api-female'),
         psName: 'pikachu',
@@ -264,7 +279,54 @@ void main() {
         varietyName: 'pikachu',
         boxIcons: boxIcons,
       );
+      expect(urls.iconShiny, '$ps/shiny/pikachu.png');
+      expect(urls.iconFemale, '$ps/regular/female/pikachu.png');
+      expect(urls.iconFemaleShiny, '$ps/shiny/female/pikachu.png');
+    });
+
+    test('covered name without a female box icon ignores PokéAPI female', () {
+      final urls = buildVarietySpriteUrls(
+        sprites: sprites(swsh: 's', swshFemale: 'api-female'),
+        psName: 'charizard-megax',
+        varietyId: 10034,
+        gen: null,
+        varietyName: 'charizard-mega-x',
+        boxIcons: boxIcons,
+      );
+      expect(urls.iconFemale, isNull);
+      expect(urls.iconFemaleShiny, isNull);
+      expect(urls.iconShiny, '$ps/shiny/charizard-mega-x.png');
+    });
+
+    test('uncovered name keeps PokéAPI female and the shiny front sprite', () {
+      final urls = buildVarietySpriteUrls(
+        sprites: {
+          ...sprites(sv: 'sv-url', swshFemale: 'api-female'),
+          'front_shiny': 'front-shiny',
+        },
+        psName: 'garchomp-megaz',
+        varietyId: 10300,
+        gen: null,
+        varietyName: 'garchomp-mega-z',
+        boxIcons: boxIcons,
+      );
       expect(urls.iconFemale, 'api-female');
+      expect(urls.iconShiny, 'front-shiny');
+      expect(urls.iconFemaleShiny, isNull);
+    });
+
+    test('form-entry cosmetic shiny uses its box icon; uncovered keeps front', () {
+      SpriteUrlsFull form(String name, String species, int id) => buildFormSpriteUrls(
+            formName: name,
+            baseId: id,
+            speciesName: species,
+            psName: name,
+            gen: 9,
+            boxIcons: boxIcons,
+          );
+      expect(form('shellos-east', 'shellos', 422).iconShiny, '$ps/shiny/shellos-east.png');
+      final unown = form('unown-b', 'unown', 201);
+      expect(unown.iconShiny, unown.gameFrontShiny);
     });
 
     test('box-icon URLs pass through the fallback helpers unchanged', () {

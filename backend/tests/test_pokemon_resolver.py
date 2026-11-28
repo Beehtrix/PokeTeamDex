@@ -1326,11 +1326,62 @@ class TestBoxIcons:
         result = self._svc()._build_form_sprite_urls("unown-b", 201, "unown", "unown-b", 9)
         assert result.icon == _build_icon_url("201-b", 9)
 
-    def test_icon_female_unchanged(self):
-        # Female/shiny box icons are #334 — icon_female still comes from PokéAPI.
+    # ── Shiny + female box icons (#334) ──────────────────────────────────
+
+    def test_box_icon_url_shiny_and_female_variants(self):
+        assert _box_icon_url(_BOX_ICONS, "pikachu", shiny=True) == f"{_PS}/shiny/pikachu.png"
+        assert _box_icon_url(_BOX_ICONS, "pikachu", female=True) == f"{_PS}/regular/female/pikachu.png"
+        assert _box_icon_url(_BOX_ICONS, "pikachu", shiny=True, female=True) == f"{_PS}/shiny/female/pikachu.png"
+        # Female-only slug (indeedee-female → female/indeedee): shiny keeps the subdir.
+        assert _box_icon_url(_BOX_ICONS, "indeedee-female", shiny=True) == f"{_PS}/shiny/female/indeedee.png"
+
+    def test_box_icon_url_none_when_variant_missing(self):
+        assert _box_icon_url(_BOX_ICONS, "charizard-mega-x", female=True) is None
+        no_shiny = {"sources": _BOX_ICONS["sources"],
+                    "icons": {"x": {"src": "ps", "slug": "x", "female": False, "shiny": False}}}
+        assert _box_icon_url(no_shiny, "x", shiny=True) is None
+
+    def test_variety_shiny_and_female_use_box_icons(self):
         result = self._svc()._build_base_sprite_urls(
             _icon_sprites(swsh="s", swsh_female="api-female"), "pikachu", 25, None, pokemon_name="pikachu")
+        assert result.icon_shiny == f"{_PS}/shiny/pikachu.png"
+        assert result.icon_female == f"{_PS}/regular/female/pikachu.png"
+        assert result.icon_female_shiny == f"{_PS}/shiny/female/pikachu.png"
+
+    def test_covered_name_without_female_box_icon_ignores_pokeapi_female(self):
+        # PokéAPI's extra female icons are copies of the male one → regular icon.
+        result = self._svc()._build_variety_sprite_urls(
+            _icon_sprites(swsh="s", swsh_female="api-female"), "charizard-megax", 10034, None,
+            variety_name="charizard-mega-x")
+        assert result.icon_female is None
+        assert result.icon_female_shiny is None
+        assert result.icon_shiny == f"{_PS}/shiny/charizard-mega-x.png"
+
+    def test_uncovered_name_keeps_pokeapi_female_and_front_shiny(self):
+        sprites = {**_icon_sprites(sv="sv-url", swsh_female="api-female"), "front_shiny": "front-shiny"}
+        result = self._svc()._build_variety_sprite_urls(
+            sprites, "garchomp-megaz", 10300, None, variety_name="garchomp-mega-z")
         assert result.icon_female == "api-female"
+        assert result.icon_shiny == "front-shiny"
+        assert result.icon_female_shiny is None
+
+    def test_form_entry_shiny_uses_box_icon(self):
+        svc = self._svc()
+        covered = svc._build_form_sprite_urls("shellos-east", 422, "shellos", "shellos-east", 9)
+        uncovered = svc._build_form_sprite_urls("unown-b", 201, "unown", "unown-b", 9)
+        assert covered.icon_shiny == f"{_PS}/shiny/shellos-east.png"
+        assert uncovered.icon_shiny == uncovered.game_front_shiny
+
+    def test_committed_map_has_shiny_female_indeedee(self):
+        # Acceptance (#334): a shiny female Indeedee slot (base variety
+        # indeedee-male, gender female) gets the shiny female box icon.
+        import json
+        import os
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "shared", "pokesprite_icons.json")
+        with open(path, encoding="utf-8") as f:
+            icon_map = json.load(f)
+        url = _box_icon_url(icon_map, "indeedee-male", shiny=True, female=True)
+        assert url and url.endswith("/shiny/female/indeedee.png")
 
     def test_committed_map_covers_acceptance_team(self):
         import json

@@ -1072,6 +1072,10 @@ void main() {
           startsWith('https://raw.githubusercontent.com/bamq/pokemon-sprites/'));
       // Legends Z-A Megas aren't in either repo — PokéAPI fallback.
       expect(boxIcons.urlFor('garchomp-mega-z'), isNull);
+      // #334 acceptance: a shiny female Indeedee slot (base variety
+      // indeedee-male, gender female) gets the shiny female box icon.
+      expect(boxIcons.urlFor('indeedee-male', shiny: true, female: true),
+          endsWith('/shiny/female/indeedee.png'));
     });
   });
 }
