@@ -1433,6 +1433,7 @@ class _SlotSprite extends ConsumerWidget {
         width: width,
         height: height,
         fit: BoxFit.contain,
+        trimTransparent: true,
         memCacheWidth: cacheWidth,
         memCacheHeight: cacheHeight,
         placeholder: (_) => placeholder,
@@ -1546,6 +1547,7 @@ class _SlotSpriteFormAware extends ConsumerWidget {
           width: width * scale,
           height: height * scale,
           fit: BoxFit.contain,
+          trimTransparent: true,
           memCacheWidth: (cacheWidth * scale).round(),
           memCacheHeight: (cacheHeight * scale).round(),
           placeholder: (_) =>
