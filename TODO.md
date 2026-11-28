@@ -322,12 +322,12 @@
   - [ ] Decommission the Supabase project *(#317)*
   - [x] Local Postgres backup target for Neon on the API server *(#323)*
 
-- [ ] **Use PokeSprite as a resource for icons** — PokéAPI icon chain mixes 68×68, 40×30 and cropped HD (Scarlet/Violet) canvases so icons render at inconsistent scales; **decision: PokeSprite (Gen 1–8) → bamq/pokemon-sprites (Gen 9) → PokéAPI fallback**, hotlinked at pinned SHAs *(#231)*
+- [x] **Use PokeSprite as a resource for icons** — PokéAPI icon chain mixes 68×68, 40×30 and cropped HD (Scarlet/Violet) canvases so icons render at inconsistent scales; **decision: PokeSprite (Gen 1–8) → bamq/pokemon-sprites (Gen 9) → PokéAPI fallback**, hotlinked at pinned SHAs *(#231)*
   - [x] Icon map generator: PokéAPI names → PokeSprite/bamq icon paths *(#331)*
   - [x] Use PokeSprite/bamq icons in backend + Flutter icon URL builders; team-row slots crop icons to fill the slot *(#332)*
   - [x] Normalise scale of PokéAPI fallback icons — relative-scale lists draw Sword/Shield icons at box-icon pixel scale and fit other fallbacks to half the box *(#333)*
   - [x] Shiny and female box icons from PokeSprite/bamq — team slots honour shiny; female icons only where a real gender difference exists *(#334)*
-  - [ ] Attribution + README updates for PokeSprite/bamq icons *(#335)*
+  - [x] Attribution + README updates for PokeSprite/bamq icons — Settings → About credits sheet, PokéSprite MIT licence on the licence page, pinned-SHA update procedure *(#335)*
 
 - [x] **Move/item/ability/learnset validation architecture** — PS supplementation incorrectly overrides PokéAPI version-group exclusions (e.g. Freeze-Dry on Alolan Ninetales in Gen 9); move heavy validation to backend with frontend offline fallback *(#276)*
   - [x] **Sub-issue A** — `sync_ps_data.py` + infra: `shared/ps_data/` folder, per-gen learnset files with `via_prevo`, TS source for moves/items/abilities, updated Dockerfile/docker-compose *(#278)*
