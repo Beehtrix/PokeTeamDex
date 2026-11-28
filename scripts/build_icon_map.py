@@ -24,6 +24,7 @@ Output: shared/pokesprite_icons.json
   Regular URL: {base}/regular/{slug}.png
   Shiny URL:   {base}/shiny/{slug}.png          (when "shiny")
   Female URL:  {base}/regular/female/{slug}.png (when "female")
+  Shiny female URL: {base}/shiny/female/{slug}.png (when "female" and "shiny")
 
 Names with no icon in either source are printed (and omitted); callers fall
 back to the PokéAPI icon chain for those.
@@ -187,7 +188,11 @@ def _entry(key: str, slug: str, files: set[str]) -> dict:
         "src": key,
         "slug": slug,
         # A slug already inside female/ has no separate female variant.
-        "female": not slug.startswith("female/") and f"regular/female/{slug}" in files,
+        # Requires the shiny female icon too, so every female URL a caller
+        # builds from this flag (regular or shiny) is verified (#334).
+        "female": not slug.startswith("female/")
+        and f"regular/female/{slug}" in files
+        and f"shiny/female/{slug}" in files,
         "shiny": f"shiny/{slug}" in files,
     }
 

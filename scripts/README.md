@@ -73,7 +73,7 @@ Generates `shared/pokesprite_icons.json`: PokéAPI Pokémon/form name → 68×56
 |-----|---------|
 | `sources.<src>.base` | Pinned raw URL root. Regular icon: `{base}/regular/{slug}.png`; shiny: `{base}/shiny/{slug}.png` |
 | `icons.<name>.slug` | File stem; may be `female/<species>` for gender-difference forms (e.g. `indeedee-female`) |
-| `icons.<name>.female` | A separate female icon exists at `{base}/regular/female/{slug}.png` |
+| `icons.<name>.female` | Separate female icons exist at `{base}/regular/female/{slug}.png` and `{base}/shiny/female/{slug}.png` (both checked, #334) |
 | `icons.<name>.shiny` | A shiny icon exists |
 
 ### Usage

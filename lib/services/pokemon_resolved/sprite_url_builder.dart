@@ -224,33 +224,59 @@ List<String> genderedIconUrlCandidates({String? female, String? male}) {
 /// icon shares one 68×56 canvas at a consistent pixel scale (#231). Every
 /// entry was verified against the pinned repo tree, so its URL won't 404.
 class BoxIconMap {
-  /// name → regular icon URL.
-  final Map<String, String> _urls;
+  /// name → icon entry.
+  final Map<String, _BoxIcon> _icons;
 
-  const BoxIconMap._(this._urls);
+  const BoxIconMap._(this._icons);
 
   static const BoxIconMap empty = BoxIconMap._({});
 
   factory BoxIconMap.fromJson(Map<String, dynamic> json) {
     final sources = _asMap(json['sources']) ?? {};
     final icons = _asMap(json['icons']) ?? {};
-    final urls = <String, String>{};
+    final out = <String, _BoxIcon>{};
     for (final MapEntry(:key, :value) in icons.entries) {
       final entry = _asMap(value);
       final base = _asMap(sources[entry?['src']])?['base'] as String?;
       final slug = entry?['slug'] as String?;
-      if (base != null && slug != null) urls[key] = '$base/regular/$slug.png';
+      if (base != null && slug != null) {
+        out[key] = _BoxIcon(
+          base,
+          slug,
+          female: entry?['female'] == true,
+          shiny: entry?['shiny'] == true,
+        );
+      }
     }
-    return BoxIconMap._(urls);
+    return BoxIconMap._(out);
   }
 
-  /// Regular box-icon URL for [name], or null when neither PokeSprite nor
-  /// bamq has it (e.g. Legends Z-A Megas) — callers then fall back to the
-  /// PokéAPI icon chain. Mirrors the backend's `_box_icon_url`.
-  String? urlFor(String? name) =>
-      name == null || name.isEmpty ? null : _urls[name];
+  /// Box-icon URL for [name], or null when neither PokeSprite nor bamq has
+  /// it (e.g. Legends Z-A Megas) — callers then fall back to the PokéAPI
+  /// icon chain. [shiny]/[female] select those variants (#334) and return
+  /// null when the entry lacks them. Mirrors the backend's `_box_icon_url`.
+  String? urlFor(String? name, {bool shiny = false, bool female = false}) {
+    final e = name == null || name.isEmpty ? null : _icons[name];
+    if (e == null || (shiny && !e.shiny) || (female && !e.female)) {
+      return null;
+    }
+    return '${e.base}/${shiny ? 'shiny' : 'regular'}/'
+        '${female ? 'female/' : ''}${e.slug}.png';
+  }
 
-  int get length => _urls.length;
+  /// Whether the map covers [name]. Mirrors the backend's `_has_box_icon`.
+  bool contains(String? name) =>
+      name != null && name.isNotEmpty && _icons.containsKey(name);
+
+  int get length => _icons.length;
+}
+
+class _BoxIcon {
+  final String base;
+  final String slug;
+  final bool female;
+  final bool shiny;
+  const _BoxIcon(this.base, this.slug, {required this.female, required this.shiny});
 }
 
 /// First non-null icon URL from a PokéAPI `sprites` object, in
@@ -386,10 +412,16 @@ SpriteUrlsFull buildVarietySpriteUrls({
     gameFrontFemale: gameFrontFemale,
     gameFrontFemaleShiny: gameFrontFemaleShiny,
     icon: icon,
-    iconShiny: gameFrontShiny,
-    iconFemale: apiIconUrl(s, 'front_female') ?? gen5IconFemale ??
-        (hasFemaleHome ? buildIconUrl(varietyId, gen, female: true) : null),
-    iconFemaleShiny: null,
+    // Shiny box icon, else the shiny front sprite (PokéAPI has no shiny
+    // icons) — #334.
+    iconShiny: boxIcons.urlFor(varietyName, shiny: true) ?? gameFrontShiny,
+    // Names the box-icon map covers use only its female icons: PokéAPI's
+    // extra Sword/Shield female icons are copies of the male one (#334).
+    iconFemale: boxIcons.contains(varietyName)
+        ? boxIcons.urlFor(varietyName, female: true)
+        : apiIconUrl(s, 'front_female') ?? gen5IconFemale ??
+            (hasFemaleHome ? buildIconUrl(varietyId, gen, female: true) : null),
+    iconFemaleShiny: boxIcons.urlFor(varietyName, shiny: true, female: true),
   );
 }
 
@@ -513,7 +545,7 @@ SpriteUrlsFull buildFormSpriteUrls({
         (repoSuffix == 'female'
             ? buildIconUrl(baseId, gen, female: true)
             : buildIconUrl(spriteId, gen)),
-    iconShiny: gameFrontShiny,
+    iconShiny: boxIcons.urlFor(formName, shiny: true) ?? gameFrontShiny,
   );
 }
 

@@ -172,19 +172,17 @@ class SpriteUrlsFull {
   final String? gameFrontShiny;
   final String? gameFrontFemale;
   final String? gameFrontFemaleShiny;
-  // Gen-specific icon sprite.
-  // gen 8+: generation-viii/sword-shield/icons/{id}.png (the old
-  //         generation-viii/icons folder was deleted upstream, #327; widgets
-  //         walk the other icon folders via iconUrlCandidates on 404)
-  // gen 7:  generation-vii/icons/{id}.png
-  // gen ≤ 6: plain front sprite (no icon directories exist)
+  // Box icon: pinned PokeSprite (Gen 1–8) / bamq (Gen 9) icon from
+  // shared/pokesprite_icons.json (#231). Names the map lacks fall back to
+  // the PokéAPI icon folders (generation-viii/sword-shield/icons, then gen
+  // VII, then Scarlet/Violet — walked via iconUrlCandidates on 404, #327).
   final String? icon;
-  // Shiny icon — uses game_front_shiny since no dedicated shiny icon sprites exist.
+  // Shiny box icon; else game_front_shiny (PokéAPI has no shiny icons) — #334.
   final String? iconShiny;
-  // Female icon — generation-viii/sword-shield/icons/female/{id}.png (or gen-vii equivalent).
-  // Only non-null for Pokémon with visually distinct female sprites.
+  // Female box icon — only for species with a real gender difference. Names
+  // the box map lacks fall back to PokéAPI's female icon. Null → use [icon].
   final String? iconFemale;
-  // Female shiny icon — uses game_front_female_shiny (no dedicated sprites exist).
+  // Shiny female box icon, else null (#334).
   final String? iconFemaleShiny;
 
   const SpriteUrlsFull({
