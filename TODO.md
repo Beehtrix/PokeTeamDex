@@ -53,7 +53,6 @@
 - [x] `GET /sync/pull?since=` endpoint (returns folders + teams + slots updated after timestamp)
 - [x] **`POST /sync/push` batch endpoint** — PRD §9 specifies a single batch-push; current client calls individual CRUD endpoints per queued op instead *(no `/sync/push` route exists)*
 - [ ] **Replace python-jose with PyJWT** — critical Dependabot alert (GHSA-3qf3-8w2g-rqmx, python-jose ≤ 3.5.0, no patched release); low practical exposure (HS256 + restricted algorithms) but the library is unmaintained *(#340)*
-- [ ] **Replace python-jose with PyJWT** — critical Dependabot alert (GHSA-3qf3-8w2g-rqmx, python-jose ≤ 3.5.0, no patched release); low practical exposure (HS256 + restricted algorithms) but the library is unmaintained *(#340)*
 
 ---
 
