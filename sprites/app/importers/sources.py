@@ -1,0 +1,171 @@
+"""Git-hosted sprite sources and the folders imported from each (#354).
+
+Folder selection is a list of path rules. Each rule is a repo-relative folder
+(ending in "/") or file. The longest rule that matches a path decides, so an
+excluded folder can have a re-included subfolder (e.g. a 3D game folder is
+skipped but its small icons/ folder is kept).
+
+Any field can be overridden on the server, without rebuilding the image, in
+<DATA_DIR>/sources.toml:
+
+    [pokeapi]
+    ref = "0123abcd..."                 # pin a commit instead of tracking master
+    exclude_extra = ["sprites/pokemon/other/dream-world/"]
+
+    [koenig]
+    enabled = false
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+_PA = "sprites/pokemon/"
+_PA_V = _PA + "versions/"
+
+
+@dataclass(frozen=True)
+class GitSource:
+    name: str
+    repo: str
+    # Branch name (tracked: each import takes its latest commit) or a full
+    # 40-character commit SHA (pinned).
+    ref: str
+    include: tuple[str, ...]
+    exclude: tuple[str, ...] = ()
+    enabled: bool = True
+    description: str = ""
+
+    @property
+    def pinned(self) -> bool:
+        return is_full_sha(self.ref)
+
+    def rules(self) -> list[tuple[str, bool]]:
+        """(prefix, included) pairs, shortest first (so later ones win)."""
+        rules = [(p, True) for p in self.include] + [(p, False) for p in self.exclude]
+        return sorted(rules, key=lambda r: len(r[0]))
+
+    def selects(self, path: str) -> bool:
+        """Whether a repo-relative file path is imported."""
+        decision = False
+        for prefix, included in self.rules():
+            if _matches(path, prefix):
+                decision = included
+        return decision
+
+    def sparse_patterns(self) -> list[str]:
+        """Non-cone sparse-checkout patterns equivalent to ``selects``.
+
+        Git applies them in order and the last match wins, the same as the
+        longest-prefix rule above. ``selects`` still filters the checkout, so
+        the published files never depend on git's matching alone.
+        """
+        return [("" if included else "!") + "/" + prefix for prefix, included in self.rules()]
+
+
+def _matches(path: str, prefix: str) -> bool:
+    return path.startswith(prefix) if prefix.endswith("/") else path == prefix
+
+
+def is_full_sha(ref: str) -> bool:
+    return len(ref) == 40 and all(c in "0123456789abcdef" for c in ref.lower())
+
+
+DEFAULT_SOURCES: dict[str, GitSource] = {
+    s.name: s
+    for s in [
+        GitSource(
+            name="pokeapi",
+            repo="https://github.com/PokeAPI/sprites.git",
+            ref="master",  # the backend links to master today
+            # Everything the app uses (~4.5 GB): root front/back/shiny/female,
+            # HOME, official artwork, dream world, Gen 1-6 game folders, Gen 7
+            # Ultra Sun/Ultra Moon, Gen 9 Scarlet/Violet, and every icons/ folder.
+            include=(
+                _PA,
+                _PA_V + "generation-vii/lets-go-pikachu-lets-go-eevee/icons/",
+                _PA_V + "generation-viii/brilliant-diamond-shining-pearl/icons/",
+                _PA_V + "generation-viii/legends-arceus/icons/",
+                _PA_V + "generation-viii/sword-shield/icons/",
+                _PA_V + "generation-ix/champions/icons/",
+                _PA_V + "generation-ix/legends-za/icons/",
+            ),
+            # Unused 3D render folders (~19 GB), and PokeAPI's Showdown copy
+            # (the Showdown importer, #355, mirrors the original).
+            exclude=(
+                _PA + "other/showdown/",
+                _PA_V + "generation-vii/lets-go-pikachu-lets-go-eevee/",
+                _PA_V + "generation-viii/brilliant-diamond-shining-pearl/",
+                _PA_V + "generation-viii/legends-arceus/",
+                _PA_V + "generation-viii/sword-shield/",
+                _PA_V + "generation-ix/champions/",
+                _PA_V + "generation-ix/legends-za/",
+            ),
+            description="PokeAPI/sprites: game sprites, HOME, official artwork, icons",
+        ),
+        GitSource(
+            name="pokesprite",
+            repo="https://github.com/msikma/pokesprite.git",
+            # Same pin as scripts/build_icon_map.py, so self-hosted icons match
+            # shared/pokesprite_icons.json.
+            ref="c5aaa610ff2acdf7fd8e2dccd181bca8be9fcb3e",
+            include=("pokemon-gen7x/", "pokemon-gen8/"),
+            description="msikma/pokesprite: Gen 1-8 box icons",
+        ),
+        GitSource(
+            name="bamq",
+            repo="https://github.com/bamq/pokemon-sprites.git",
+            ref="c1958e7260a4bce93bd104e79966a27fb333c7aa",  # build_icon_map.py pin
+            include=("pokemon/",),
+            description="bamq/pokemon-sprites: Gen 9 box icons in PokeSprite style",
+        ),
+        GitSource(
+            name="koenig",
+            repo="https://github.com/koenigderluegner/pokemon-sprites.git",
+            ref="main",
+            include=("apps/pokemon-sprite/sprites/",),
+            description="koenigderluegner/pokemon-sprites: menu icons incl. Legends Z-A Megas",
+        ),
+    ]
+}
+
+
+@dataclass
+class _Override:
+    ref: str | None = None
+    repo: str | None = None
+    enabled: bool | None = None
+    include: list[str] | None = None
+    exclude: list[str] | None = None
+    include_extra: list[str] = field(default_factory=list)
+    exclude_extra: list[str] = field(default_factory=list)
+
+
+def load_sources(data_dir: Path) -> dict[str, GitSource]:
+    """Defaults merged with <data_dir>/sources.toml, if present."""
+    path = data_dir / "sources.toml"
+    if not path.is_file():
+        return dict(DEFAULT_SOURCES)
+    with path.open("rb") as f:
+        raw = tomllib.load(f)
+
+    sources = dict(DEFAULT_SOURCES)
+    for name, values in raw.items():
+        if name not in sources:
+            raise ValueError(f"{path}: unknown source [{name}] (known: {', '.join(sources)})")
+        try:
+            o = _Override(**values)
+        except TypeError as exc:
+            raise ValueError(f"{path}: [{name}]: {exc}") from None
+        base = sources[name]
+        sources[name] = replace(
+            base,
+            ref=o.ref or base.ref,
+            repo=o.repo or base.repo,
+            enabled=base.enabled if o.enabled is None else o.enabled,
+            include=tuple(o.include if o.include is not None else base.include) + tuple(o.include_extra),
+            exclude=tuple(o.exclude if o.exclude is not None else base.exclude) + tuple(o.exclude_extra),
+        )
+    return sources

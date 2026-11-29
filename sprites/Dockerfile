@@ -2,6 +2,11 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# git: the importers (#354) keep sparse, shallow clones of the sprite repos.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
 # Build context is the project root (same as backend/Dockerfile), so later
 # tasks can COPY shared/ name-mapping data without changing the build.
 COPY sprites/requirements.txt .

@@ -85,7 +85,7 @@ Consequence for this design: while the home server is down, the sprite service i
 
 | Source | What | How to import | Size | Licence |
 |---|---|---|---|---|
-| [PokeAPI/sprites](https://github.com/PokeAPI/sprites) | Front/back/shiny/female sprites per game, HOME, official artwork, icons | `git clone --filter=blob:none --sparse` of a pinned SHA (the repo is ~26 GB with history) | Folders we use: `other/home` 388 MB (3,258 files), `other/official-artwork` 474 MB (3,471), `versions/generation-i…v` ~412 MB, root front/shiny/female a few MB. Gen 7/8 `versions` ~10 GB (3D renders), skipped by default | Code CC0; art © Nintendo/Game Freak |
+| [PokeAPI/sprites](https://github.com/PokeAPI/sprites) | Front/back/shiny/female sprites per game, HOME, official artwork, icons | `git clone --filter=blob:none --sparse` of a pinned SHA (the repo is ~26 GB with history) | Folders we use: `other/home` 388 MB (3,258 files), `other/official-artwork` 474 MB (3,471), `versions/generation-i…v` ~412 MB, root front/shiny/female a few MB. Gen 7/8 `versions` ~10 GB (3D renders), skipped by default. **Measured in #354:** the images total ~24 GB; the default import is ~4.5 GB and keeps Gen 7 Ultra Sun/Ultra Moon (737 MB) and Gen 9 Scarlet/Violet (2.3 GB), which the backend uses, plus every `icons/` folder. It skips Let's Go (1.7 GB), the Gen 8 game folders (8.2 GB), Gen 9 Champions/Legends Z-A (8.8 GB) and `other/showdown` (609 MB, covered by #355) | Code CC0; art © Nintendo/Game Freak |
 | Pokémon Showdown (`play.pokemonshowdown.com/sprites`) | `gen1–gen5` (+ `-shiny`), `gen5ani`, `ani`, `dex`, `home`, item/type icons | Walk each known folder's file listing (e.g. `gen5/` lists 1,673 PNGs). The root listing doesn't list folders, so the folder list is in config. Rate-limit and send ETags. `smogon/sprites` is the build source, not the published files, so it isn't used. | Measured during the import task | Art © Nintendo; be a polite client |
 | [msikma/pokesprite](https://github.com/msikma/pokesprite) | Gen 1–8 box icons on a 68×56 canvas, shiny/female | Git, already pinned at `c5aaa61` | ~2 MB | MIT code; art © Nintendo |
 | [bamq/pokemon-sprites](https://github.com/bamq/pokemon-sprites) | Gen 9 box icons in PokeSprite style | Git, already pinned at `c1958e7` | Small | **No licence** (Version Delta art) |
@@ -237,7 +237,7 @@ Each task can ship on its own and becomes a sub-issue of #244 after this PR merg
 - **Acceptance:** a test file served from `sprites.<domain>/files/...` over HTTPS loads in the web build.
 
 ### Task 2: Importers for PokeAPI/sprites, PokeSprite, bamq and koenig (git sources)
-- Sparse, history-free clone at a pinned or latest revision, copied into `files/<source>/<revision>/`. Configurable include/exclude folders (PokeAPI Gen 7/8 3D folders excluded by default).
+- Sparse, history-free clone at a pinned or latest revision, copied into `files/<source>/<revision>/`. Configurable include/exclude folders. PokeAPI's default skips the unused 3D render folders but keeps Gen 7 USUM and Gen 9 Scarlet/Violet (decided in #354, see §2.6).
 - Records revision and file count; prints a diff against the previous revision.
 - **Acceptance:** all four sources imported on the server; re-running without upstream changes does nothing.
 

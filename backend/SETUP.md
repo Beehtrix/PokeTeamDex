@@ -302,6 +302,24 @@ replaces DuckDNS, change the site address and `SPRITES_PUBLIC_BASE_URL`.
 
 **Check:** `https://sprites.poketeamdex.duckdns.org/health` returns `{"status":"ok",…}`.
 
+### Importing sprites
+
+Imports run inside the container and write to `SPRITES_DATA_DIR`. They are not scheduled; run
+them by hand when you want upstream changes.
+
+```bash
+cd ~/docker/services/poketeamdex
+docker compose exec sprites python -m app.importers import --all   # all git sources (#354)
+docker compose exec sprites python -m app.importers status          # revision + file count per source
+docker compose exec sprites python -m app.importers prune           # delete revisions older than the previous one
+```
+
+The first `--all` downloads about 4.6 GB, almost all of it from PokeAPI. After that, a source with
+no upstream change is skipped in about a second, and a changed one downloads only the files that
+changed. Expect roughly 3× the imported size on disk: the published files, the git clone they
+come from, and a mostly hard-linked previous revision. Folder choices and pins can be changed
+without a rebuild in `<SPRITES_DATA_DIR>/sources.toml` (see `sprites/README.md`).
+
 ---
 
 ## Generating Migrations
