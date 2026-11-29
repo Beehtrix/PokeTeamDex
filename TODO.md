@@ -314,7 +314,16 @@
   - [x] **Task D** — Backend `GET /pokemon/{id}/resolved` endpoint with Showdown + Smogon aggregation and PostgreSQL caching *(#237)*
   - [x] **Task E** — Flutter hybrid integration: `resolvedPokemonProvider` → backend first, Hive offline fallback *(#238)*
   - [x] **Task F** *(optional)* — Frontend lazy-loading and provider hygiene audit post-B+C *(#239)*
-  - [ ] **Sprite consolidation investigation** — single backend resolver for icons, battle sprites (all gens), HOME artwork, official artwork across all form variants *(#244)*
+  - [ ] **Sprite consolidation investigation** — single backend resolver for icons, battle sprites (all gens), HOME artwork, official artwork across all form variants; **decision: self-hosted sprite service** (mirrors PokeAPI/sprites, Showdown, PokeSprite, bamq, koenig on the home server; index + configurable preferences + admin UI; backend fills `SpriteUrlsFull` from it) *(#244)*
+    - [ ] Sprite service skeleton + Caddy static file serving (+ `https` navigation URL fix) *(#353)*
+    - [ ] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
+    - [ ] Showdown importer *(#355)*
+    - [ ] Index + matcher + unmatched report *(#356)*
+    - [ ] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
+    - [ ] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
+    - [ ] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
+    - [ ] Move client sprite override logic (`cosmeticFormHomeUrlOverrides`, `compactIconUrl`, …) to the backend *(#360)*
+    - [ ] Delete dead client sprite code (`resolveVersionedSprite`, `gameIdToVersionPath`, `cosmeticSpriteStems`) *(#361)*
 
 - [ ] **Supabase vs alternatives vs local hosting** — Supabase free-tier project at risk of pausing from inactivity; investigated keep-alive ping, alternative managed Postgres (Neon), and self-hosting alongside the already-self-hosted API; **decision: migrate to Neon** *(#311)*
   - [x] Provision Neon project + database matching current schema *(#313)*
