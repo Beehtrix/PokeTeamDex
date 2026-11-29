@@ -190,6 +190,8 @@
 
 - [x] **Pokémon icons broken (team screen + Pokédex)**: PokeAPI/sprites removed `generation-viii/icons`. Repoint the icon URLs to `scarlet-violet` / `sword-shield` / `generation-vii` icons with an ordered fallback and invalidate cached URLs (#327)
 
+- [ ] **Backend name lookup 404s for some species** — `/pokemon/varieties/mimikyu` (and `/resolved`, `/forms`, `/moves`, `/smogon`, `/flavor-text`) return 404 for the 37 species whose default variety has a suffix (`mimikyu-disguised`, `aegislash-shield`, …); `_resolve_name_or_id` should fall back to `/pokemon-species/{name}` → default variety ID. App unaffected (uses IDs) *(#351)*
+
 ### Bug Fixes & Polish Applied
 
 - [x] **Gender form sprites missing in Link selection & team screen** — `InstancePickerSheet`'s slot tile and `_SlotSprite` on the teams list never checked `slot.gender`, so gender-diff species (Indeedee, Pyroar, Unfezant, …) always showed the male/default sprite; now prefers the backend's `homeFemale`/`iconFemale` fields when present, falling through to the regular sprite for the vast majority of female Pokémon with no visual difference (#273)
