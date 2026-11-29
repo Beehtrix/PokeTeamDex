@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
 
+from app.core.config import settings
 from app.core.deps import DB
 from app.schemas.pokemon_resolved import (
     FlavorTextResponse,
@@ -23,7 +24,13 @@ router = APIRouter(prefix="/pokemon", tags=["pokemon"])
 def _base_url(request: Request) -> str:
     """Return the scheme+host base URL with no trailing slash.
     e.g. http://localhost:8000 or https://poketeamdex.duckdns.org
+
+    Prefers the PUBLIC_BASE_URL setting: behind a TLS-terminating reverse
+    proxy the request arrives as plain http, so request.base_url would yield
+    http:// links. Falls back to the request for local dev.
     """
+    if settings.public_base_url:
+        return settings.public_base_url.rstrip("/")
     return str(request.base_url).rstrip("/")
 
 

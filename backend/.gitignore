@@ -11,3 +11,6 @@ venv/
 
 # Local backup stack dump files (#323)
 backup/dumps/
+
+# Local sprite service data (#353)
+sprites-data/

@@ -14,7 +14,7 @@ Today, sprite URLs are **guessed**. The backend (`pokemon_resolver.py`) and its 
 
 1. **Import** a full local snapshot of every image source: PokeAPI/sprites, Pokémon Showdown, PokeSprite, bamq/pokemon-sprites and koenigderluegner/pokemon-sprites. These go on a dedicated drive on the home server.
 2. **Index** every file against one key per Pokémon/form (the PokéAPI name). Files that can't be matched are reported instead of guessed.
-3. **Serve** the files through the existing Caddy at `sprites.<domain>`.
+3. **Serve** the files from the sprite service itself at `sprites.<domain>`, behind whatever reverse proxy fronts the server (Caddy today).
 4. **Choose** with configurable preferences: an ordered source list per scenario, plus per-Pokémon overrides. These are edited in a small admin web UI.
 5. **The backend asks the sprite service** for each Pokémon's chosen sprites and returns the same `SpriteUrlsFull` the app already reads. Screens don't change.
 
@@ -97,7 +97,7 @@ koenig fills the last icon gap left by #231 (the Z-A Megas). Its file names use 
 
 | Option | Verdict |
 |---|---|
-| **Home server, Caddy `file_server`** | ✅ **Chosen.** 900 Mbps upload and 2 ms latency is plenty. Spare 500 GB / 1 TB / 2 TB drives. Caddy already terminates TLS for the API. |
+| **Home server, files served by the sprite service** | ✅ **Chosen.** 900 Mbps upload and 2 ms latency is plenty; the main drive has ~460 GB free, and the data folder is one setting so it can move drives later. The existing reverse proxy (Caddy) just forwards a hostname, as it does for the API. |
 | Cloudflare proxy / R2 | Not needed. Would only add caching and IP hiding; the IP is already public through duckdns. |
 | Firebase Hosting | Spark plan transfer is listed at 360 MB/day, too small for artwork browsing. |
 | jsDelivr pinned to a SHA | GitHub packages over 50 MB aren't supported. |
@@ -105,7 +105,7 @@ koenig fills the last icon gap left by #231 (the Z-A Megas). Its file names use 
 
 ### 2.8 Side findings (separate from this plan)
 
-- **Navigation URLs are `http://`:** `/resolved` and `/varieties` return `moves_url`, `smogon_url`, `varieties_url`, `forms_url`, `flavor_text_url` and `resolved_url` as `http://poketeamdex.duckdns.org/…`. `_base_url(request)` builds them from the scheme uvicorn sees, and Caddy talks to uvicorn over plain HTTP. Uvicorn only trusts Caddy's `X-Forwarded-Proto: https` header from addresses in `--forwarded-allow-ips` (default `127.0.0.1`), and Caddy connects from another address. **No user impact today:** Flutter parses these fields but never follows them. It would matter if a client followed one (the web build blocks `http` requests from an `https` page) and for the sprite service, which builds public file URLs. The fix is to set `--forwarded-allow-ips` (or `FORWARDED_ALLOW_IPS`) to Caddy's address in both services. Handled in Task 1.
+- **Navigation URLs are `http://`:** `/resolved` and `/varieties` return `moves_url`, `smogon_url`, `varieties_url`, `forms_url`, `flavor_text_url` and `resolved_url` as `http://poketeamdex.duckdns.org/…`. `_base_url(request)` builds them from the scheme uvicorn sees, and Caddy talks to uvicorn over plain HTTP. Uvicorn only trusts Caddy's `X-Forwarded-Proto: https` header from addresses in `--forwarded-allow-ips` (default `127.0.0.1`), and Caddy connects from another address. **No user impact today:** Flutter parses these fields but never follows them. It would matter if a client followed one (the web build blocks `http` requests from an `https` page) and for the sprite service, which builds public file URLs. **Fix (Task 1, #353):** a `PUBLIC_BASE_URL` setting in both services. URLs are built from config, not from the request, so no proxy-specific trust setting (`--forwarded-allow-ips`) is needed and nothing depends on which proxy is used.
 - **Lookup by species name fails for some species:** `/pokemon/varieties/mimikyu` returns 404 (the default variety is `mimikyu-disguised`), while the ID `778` works. Flutter uses IDs, so nothing in the app is broken. Worth a separate `bug` issue.
 
 ---
@@ -150,16 +150,18 @@ sprites/                       # new top-level service (FastAPI, Python 3, same 
 ```
 
 ```
-Internet ──Caddy──┬── poketeamdex.<domain>  → api:8000 (existing backend)
-                  └── sprites.<domain>
-                        ├── /files/*        → file_server  /mnt/sprites/files   (public, CORS, immutable cache)
-                        └── /admin/*        → sprites:8001 (basic_auth)
-backend ── http://sprites:8001/v1/... (internal Docker network only)
+Internet ── reverse proxy (any: Caddy today) ──┬── poketeamdex.<domain>  → :8000  api (existing backend)
+                                               └── sprites.<domain>      → :8010  sprites
+                                                     ├── /files/*   public, CORS, immutable cache (served by the app)
+                                                     └── /v1/admin  app-level auth (later tasks)
+backend ── http://sprites:8010/v1/... (same compose project network)
 ```
 
-- **Files:** `/mnt/sprites/files/<source>/<revision>/<original path>` on the 1 TB or 2 TB drive. The revision in the path means cached URLs never change meaning, so Caddy can send `Cache-Control: public, max-age=31536000, immutable` and `Access-Control-Allow-Origin: *` (needed by the web build).
-- **Index:** `/mnt/sprites/index.sqlite`. Rebuilt on import, small writes from the admin UI. Picked up by the existing backup stack.
-- **Domain:** a user-owned domain with `sprites.` (and optionally `api.`) subdomains. The API can stay on duckdns until then; `SPRITES_PUBLIC_BASE` is config.
+**Proxy-agnostic (decided during #353):** the sprite service serves its own files and headers, authenticates its own admin endpoints, and builds public URLs from `PUBLIC_BASE_URL`, exactly like the API needs nothing proxy-specific. The proxy only forwards a hostname to port 8010, so swapping Caddy for nginx, Traefik or a tunnel, or running it outside Docker, changes nothing in the repo. Serving files from Python is slower per request than a proxy's file server, which doesn't matter at this scale (a few users, every device caches each image once); a proxy can still serve the folder directly later with no code change.
+
+- **Files:** `<SPRITES_DATA_DIR>/files/<source>/<revision>/<original path>`, mounted at `/data` in the container. `SPRITES_DATA_DIR` defaults to `./sprites-data` on the main drive and can point at another drive later. The revision in the path means cached URLs never change meaning, so the service sends `Cache-Control: public, max-age=31536000, immutable` and `Access-Control-Allow-Origin: *` (needed by the web build).
+- **Index:** `<SPRITES_DATA_DIR>/index.sqlite`. Rebuilt on import, small writes from the admin UI. Picked up by the existing backup stack.
+- **Domain:** `sprites.poketeamdex.duckdns.org` until a user-owned domain exists; `SPRITES_PUBLIC_BASE_URL` is config.
 
 ### 4.2 Index model
 
@@ -198,7 +200,7 @@ Server-rendered pages (Jinja2 + HTMX) in the sprite-service container. No separa
 | Unmatched queue | Assign files to a Pokémon/form, or ignore them. |
 | Imports | Revision, last run and diff (added/removed/changed) per source. Trigger a re-import. |
 
-Protected by Caddy `basic_auth` at first. The backend's JWT with an admin flag is an option later.
+Protected by app-level auth (an admin secret, like the API's `X-Admin-Secret`), not by the proxy. The backend's JWT with an admin flag is an option later.
 
 ### 4.6 Backend and Flutter integration
 
@@ -228,10 +230,10 @@ Protected by Caddy `basic_auth` at first. The backend's JWT with an admin flag i
 Each task can ship on its own and becomes a sub-issue of #244 after this PR merges. Labels: `enhancement` (+ `web` where noted).
 
 ### Task 1: Sprite service skeleton and static file serving
-- `sprites/` FastAPI app, Dockerfile, `sprites/README.md`, CI image build alongside the backend image.
-- `docker-compose.prod.yml`: `sprites` service, volume on the dedicated drive, internal network with `api`.
-- Caddy site block: `/files/*` file_server with CORS and immutable cache headers; `/admin/*` reverse proxy with `basic_auth`. Document it in `backend/SETUP.md`.
-- Fix `_base_url` http/https behind Caddy (uvicorn `--forwarded-allow-ips` set to Caddy's address) for both services (§2.8).
+- `sprites/` FastAPI app serving `/files/*` itself (CORS + immutable cache headers), `/health`, Dockerfile, `sprites/README.md`, CI workflow (`deploy-sprites.yml`: tests, then image build).
+- `docker-compose.prod.yml`: `sprites` service on port 8010, data folder via `SPRITES_DATA_DIR`, same compose project as `api`.
+- `PUBLIC_BASE_URL` setting in both services, so public URLs are `https://` behind any proxy (§2.8).
+- `backend/SETUP.md`: install steps plus a generic "forward the hostname to port 8010" proxy note with a Caddy example. No proxy config in the repo.
 - **Acceptance:** a test file served from `sprites.<domain>/files/...` over HTTPS loads in the web build.
 
 ### Task 2: Importers for PokeAPI/sprites, PokeSprite, bamq and koenig (git sources)

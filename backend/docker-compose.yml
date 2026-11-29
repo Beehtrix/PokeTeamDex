@@ -40,5 +40,19 @@ services:
       - .:/app
       - ../shared:/app/shared
 
+  sprites:
+    build:
+      context: ..
+      dockerfile: sprites/Dockerfile
+    container_name: poketeamdex_sprites
+    ports:
+      - "8010:8010"
+    environment:
+      PUBLIC_BASE_URL: http://localhost:8010
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
+    volumes:
+      - ../sprites:/app
+      - ./sprites-data:/data
+
 volumes:
   postgres_data:

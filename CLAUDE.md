@@ -8,7 +8,7 @@ When making significant code changes, keep READMEs accurate:
 - **Existing behaviour changed** (new endpoint, schema migration, new widget, config option, etc.) → update the relevant README to reflect the change.
 - **Directory has no README but should** → create one when you first touch that directory significantly. Use the existing READMEs as style reference (tables for file lists, brief purpose descriptions, no multi-paragraph prose).
 
-Directories that always have READMEs in this project: `lib/`, `lib/features/`, `lib/services/`, `lib/database/`, `lib/shared/`, `backend/`, `test/`, `scripts/`, `assets/`, `.github/workflows/`.
+Directories that always have READMEs in this project: `lib/`, `lib/features/`, `lib/services/`, `lib/database/`, `lib/shared/`, `backend/`, `sprites/`, `test/`, `scripts/`, `assets/`, `.github/workflows/`.
 
 ---
 
@@ -104,14 +104,16 @@ Follow conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`
 
 - **Frontend**: Flutter app (`lib/`)
 - **Backend**: FastAPI + PostgreSQL (`backend/`)
+- **Sprite service**: FastAPI (`sprites/`), self-hosted Pokémon images (#244). Separate container in the same compose project as the API; serves its own files and builds URLs from `PUBLIC_BASE_URL`, so it stays reverse-proxy-agnostic. See `sprites/README.md`.
 - **Database**: Drift ORM, schema version tracked in `lib/database/app_database.dart`
 - **CI/CD**: GitHub Actions (`.github/workflows/`)
   - `deploy-web.yml` — deploys web to Firebase Hosting on push to `main` or tag
+  - `deploy-sprites.yml` — tests and builds the sprite service image on push touching `sprites/**`
   - `release.yml` — builds APK, Windows MSI/EXE, Docker image, and notifies backend on tag
 - **Web hosting**: Firebase Hosting → `https://poketeamdex.web.app`
 - **Backend hosting**: Self-hosted server via Docker Compose, `https://poketeamdex.duckdns.org`
   - **Deploying**: `docker compose down && docker compose up -d` is all that's needed — `start.sh` runs `alembic upgrade head` automatically on every container start, so migrations never need to be run by hand.
-  - **Local vs prod DB**: local `docker-compose.yml` spins up a `postgres:16` container alongside the API. `docker-compose.prod.yml` runs only the API container and connects to an external PostgreSQL via `DATABASE_URL` in `.env.prod` (no Postgres container in prod).
+  - **Local vs prod DB**: local `docker-compose.yml` spins up a `postgres:16` container alongside the API. `docker-compose.prod.yml` runs the API and sprite service containers; the API connects to an external PostgreSQL via `DATABASE_URL` in `.env.prod` (no Postgres container in prod).
   - **Prod DB is Neon** (Postgres 18, AWS `us-east-1`, free plan; migrated from Supabase in #311). Use the **direct** (non-`-pooler`) endpoint. The app URL must be `postgresql+asyncpg://…?ssl=require`. asyncpg rejects `sslmode`/`channel_binding`. Postgres CLI tools (`psql`, `pg_dump`) need the opposite: `postgresql://…?sslmode=require`. Use the `postgres:18` Docker image for dump/restore. Full details in `backend/SETUP.md`.
   - **Server env file**: on the server it's `~/docker/services/poketeamdex/.env` (the repo names it `.env.prod`; contents are the same).
 
