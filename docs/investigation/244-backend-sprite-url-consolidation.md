@@ -105,7 +105,7 @@ koenig fills the last icon gap left by #231 (the Z-A Megas). Its file names use 
 
 ### 2.8 Side findings (separate from this plan)
 
-- **`resolved_url` is `http://`:** `/varieties` returns `http://poketeamdex.duckdns.org/pokemon/…/resolved`. `_base_url(request)` sees plain HTTP behind Caddy. The fix is to run uvicorn with `--proxy-headers --forwarded-allow-ips` so it uses the forwarded scheme. The sprite service needs the same setting. Handled in Task 1.
+- **Navigation URLs are `http://`:** `/resolved` and `/varieties` return `moves_url`, `smogon_url`, `varieties_url`, `forms_url`, `flavor_text_url` and `resolved_url` as `http://poketeamdex.duckdns.org/…`. `_base_url(request)` builds them from the scheme uvicorn sees, and Caddy talks to uvicorn over plain HTTP. Uvicorn only trusts Caddy's `X-Forwarded-Proto: https` header from addresses in `--forwarded-allow-ips` (default `127.0.0.1`), and Caddy connects from another address. **No user impact today:** Flutter parses these fields but never follows them. It would matter if a client followed one (the web build blocks `http` requests from an `https` page) and for the sprite service, which builds public file URLs. The fix is to set `--forwarded-allow-ips` (or `FORWARDED_ALLOW_IPS`) to Caddy's address in both services. Handled in Task 1.
 - **Lookup by species name fails for some species:** `/pokemon/varieties/mimikyu` returns 404 (the default variety is `mimikyu-disguised`), while the ID `778` works. Flutter uses IDs, so nothing in the app is broken. Worth a separate `bug` issue.
 
 ---
@@ -231,7 +231,7 @@ Each task can ship on its own and becomes a sub-issue of #244 after this PR merg
 - `sprites/` FastAPI app, Dockerfile, `sprites/README.md`, CI image build alongside the backend image.
 - `docker-compose.prod.yml`: `sprites` service, volume on the dedicated drive, internal network with `api`.
 - Caddy site block: `/files/*` file_server with CORS and immutable cache headers; `/admin/*` reverse proxy with `basic_auth`. Document it in `backend/SETUP.md`.
-- Fix `_base_url` http/https behind Caddy (uvicorn `--proxy-headers`) for both services (§2.8).
+- Fix `_base_url` http/https behind Caddy (uvicorn `--forwarded-allow-ips` set to Caddy's address) for both services (§2.8).
 - **Acceptance:** a test file served from `sprites.<domain>/files/...` over HTTPS loads in the web build.
 
 ### Task 2: Importers for PokeAPI/sprites, PokeSprite, bamq and koenig (git sources)
