@@ -1,6 +1,6 @@
 # .github/workflows/
 
-GitHub Actions CI/CD. Four workflows cover all automated build, deploy, and release tasks.
+GitHub Actions CI/CD. These workflows cover all automated build, deploy, and release tasks.
 
 ---
 
@@ -36,6 +36,16 @@ Builds the FastAPI Docker image and pushes it to GHCR as `ghcr.io/kwasiasante/po
 Builds the Neon → local Postgres backup runner (#323) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-backup:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-neon-local-backup`) for testing before merge.
 
 > Publishes only. On the server: `cd ~/docker/services/poketeamdex-backup && docker compose pull && docker compose up -d`. See `backend/SETUP.md` → Backups.
+
+---
+
+## deploy-sprites.yml — Sprite service Docker image
+
+**Trigger:** push to any branch when any file under `sprites/` (or this workflow) changes; also manually dispatchable via `workflow_dispatch`
+
+Runs the sprite service's pytest suite, then builds the self-hosted sprite service (#244) and pushes it to GHCR as `ghcr.io/kwasiasante/poketeamdex-sprites:latest`. A push on any other branch tags the image with the branch name instead (e.g. `feat-sprite-service-skeleton`) for testing before merge. The image isn't pushed if the tests fail.
+
+> Publishes only. On the server: `docker compose pull sprites && docker compose up -d sprites`. See `backend/SETUP.md` → Sprite service.
 
 ---
 

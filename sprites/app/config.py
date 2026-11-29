@@ -1,0 +1,26 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    # Root of the service's data. Images live under <data_dir>/files and are
+    # served at /files/<path>. In Docker this is a bind mount (SPRITES_DATA_DIR
+    # on the host), so the data can move drives without touching the image.
+    data_dir: Path = Path("/data")
+
+    # Public scheme + host the service is reached at, e.g.
+    # https://sprites.poketeamdex.duckdns.org. Every public file URL is built
+    # from this, never from the incoming request, so it is correct behind any
+    # TLS-terminating reverse proxy. Empty = relative URLs (/files/...).
+    public_base_url: str = ""
+
+    @property
+    def files_dir(self) -> Path:
+        return self.data_dir / "files"
+
+    def file_url(self, relative_path: str) -> str:
+        """Public URL for a file stored at <files_dir>/<relative_path>."""
+        return f"{self.public_base_url.rstrip('/')}/files/{relative_path.lstrip('/')}"

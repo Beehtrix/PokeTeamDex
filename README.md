@@ -872,6 +872,7 @@ Point the app at your local backend: **Settings → API Base URL** → `http://l
 | `SECRET_KEY` | JWT signing secret — use a long random string in production | `openssl rand -hex 32` |
 | `ALGORITHM` | JWT algorithm | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime | `43200` (30 days) |
+| `PUBLIC_BASE_URL` | Public scheme + host for `/pokemon` navigation URLs; set it behind a TLS-terminating proxy (empty = from the request) | `https://poketeamdex.duckdns.org` |
 
 ---
 
@@ -881,7 +882,7 @@ The backend is a stateless FastAPI service that can be deployed anywhere Docker 
 
 ### Docker Compose (self-hosted / VPS)
 
-`start.sh` runs `alembic upgrade head` automatically before uvicorn starts — **you never need to run migrations manually**. The production compose file (`docker-compose.prod.yml`) runs only the API container; PostgreSQL is an external service configured via `DATABASE_URL` in `.env.prod`. Production uses [Neon](https://neon.com). See [`backend/SETUP.md`](backend/SETUP.md) for the connection-string format and dump/restore steps.
+`start.sh` runs `alembic upgrade head` automatically before uvicorn starts — **you never need to run migrations manually**. The production compose file (`docker-compose.prod.yml`) runs the API container and the self-hosted sprite service (`sprites/`, see [`sprites/README.md`](sprites/README.md)); PostgreSQL is an external service configured via `DATABASE_URL` in `.env.prod`. Production uses [Neon](https://neon.com). See [`backend/SETUP.md`](backend/SETUP.md) for the connection-string format and dump/restore steps.
 
 ```bash
 cd backend
@@ -1227,6 +1228,11 @@ poke_team_dex/
 │   ├── docker-compose.yml
 │   ├── requirements.txt
 │   └── start.sh                     # alembic upgrade head + uvicorn
+│
+├── sprites/                         # Self-hosted sprite service (#244): serves /files/*, later importers + index + admin UI
+│   ├── app/                         # FastAPI app (main.py, config.py)
+│   ├── tests/
+│   └── Dockerfile                   # ghcr.io/kwasiasante/poketeamdex-sprites
 │
 ├── assets/
 │   └── data/ps/formats.json         # Manually-curated format definitions (only current file left here)

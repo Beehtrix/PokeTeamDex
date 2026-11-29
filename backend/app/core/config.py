@@ -20,5 +20,12 @@ class Settings(BaseSettings):
     # Structured logging — Loki push endpoint (Docker internal default)
     loki_url: str = "http://loki:3100"
 
+    # Public scheme + host the API is reached at, e.g. https://poketeamdex.duckdns.org.
+    # Used for the absolute navigation URLs in /pokemon responses (moves_url,
+    # varieties_url, resolved_url, …). Behind a TLS-terminating reverse proxy
+    # the request itself arrives as plain http, so set this in production.
+    # Empty = derive from the incoming request (fine for local dev).
+    public_base_url: str = ""
+
 
 settings = Settings()

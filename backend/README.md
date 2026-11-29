@@ -105,6 +105,7 @@ open http://localhost:8000/docs
 | `SECRET_KEY` | JWT signing secret (use `openssl rand -hex 32` for production) |
 | `ALGORITHM` | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` = 30 days |
+| `PUBLIC_BASE_URL` | Public scheme + host, e.g. `https://poketeamdex.duckdns.org`. Prefix of the `/pokemon` navigation URLs (`moves_url`, `resolved_url`, …); set it behind a TLS-terminating proxy, or they come out as `http://`. Empty = taken from the request (local dev). |
 
 ## Migrations
 

@@ -7,8 +7,9 @@
 | Local dev | Docker Compose (`localhost:8000`) | `postgres:16` container (`docker-compose.yml`) |
 | Production | Self-hosted server, Docker Compose (`https://poketeamdex.duckdns.org`) | [Neon](https://neon.com) (Postgres 18, AWS `us-east-1`, free plan) |
 
-The API and the database are independent. The production compose stack runs **only** the API
-container; it reaches Neon over the internet via `DATABASE_URL`. See
+The API and the database are independent. The production compose stack runs the API
+container and the [sprite service](#sprite-service) container; the API reaches Neon over the
+internet via `DATABASE_URL`. See
 [`docs/investigation/311-supabase-vs-alternatives-vs-local.md`](../docs/investigation/311-supabase-vs-alternatives-vs-local.md)
 for why Neon was chosen (migrated from Supabase on 2026-11-25).
 
@@ -45,6 +46,16 @@ docker compose logs -f --tail=50
 
 `start.sh` runs `alembic upgrade head` on every container start, so migrations never need
 to be run by hand.
+
+**`PUBLIC_BASE_URL`** (in the env file): set it to `https://poketeamdex.duckdns.org`. The
+reverse proxy talks to the API over plain http, so without it the `/pokemon` navigation URLs
+(`moves_url`, `varieties_url`, `resolved_url`, …) come out as `http://`. Those URLs are stored
+in the 7-day `/resolved` cache, so after first setting or changing it, flush the cache once:
+
+```bash
+curl -X DELETE "https://poketeamdex.duckdns.org/admin/cache/pokemon?all=true" \
+  -H "X-Admin-Secret: $NOTIFY_UPDATE_SECRET"
+```
 
 ### Environment file
 
@@ -245,6 +256,51 @@ docker run --rm --network poketeamdex-backup_default -v "$PWD/dumps":/dump postg
   pg_dump -Fc -n public --no-owner --no-acl -d "postgresql://backup:<BACKUP_DB_PASSWORD>@backup-db:5432/poketeamdex" -f /dump/failback.dump
 # then restore /dump/failback.dump into Neon (wipe its public schema first), restore .env.neon.bak, docker compose up -d
 ```
+
+---
+
+## Sprite service
+
+Self-hosted Pokémon images (#244). Code and configuration: [`sprites/README.md`](../sprites/README.md).
+It runs in the same compose project as the API (`docker-compose.prod.yml` → `sprites`), so
+the API can reach it at `http://sprites:8010`.
+
+| Setting (server `.env`) | Default | Purpose |
+|---|---|---|
+| `SPRITES_DATA_DIR` | `./sprites-data` | Host folder with the images. To move to another drive: stop the stack, move the folder, point this at the new path, start the stack. |
+| `SPRITES_PUBLIC_BASE_URL` | `https://sprites.poketeamdex.duckdns.org` | Public scheme + host; every file URL is built from it. |
+| `SPRITES_IMAGE_TAG` | `latest` | Set to a branch name (`/` → `-`) to test a branch build. |
+
+### Install / update (server)
+
+`.github/workflows/deploy-sprites.yml` runs the tests and pushes
+`ghcr.io/kwasiasante/poketeamdex-sprites:latest` whenever `sprites/**` changes on `main`.
+
+```bash
+cd ~/docker/services/poketeamdex
+# copy the updated docker-compose.prod.yml here (once, or when it changes)
+docker compose pull sprites && docker compose up -d sprites
+curl -s http://localhost:8010/health      # {"status":"ok","files_dir":true}
+```
+
+### Reverse proxy
+
+The service serves its own files, CORS and cache headers, so any reverse proxy only needs to
+forward the hostname to port `8010` with TLS. Nothing in the repo depends on which proxy is
+used. For the current Caddy setup, add a site next to the API's, pointing at port 8010 the
+same way the API site points at 8000:
+
+```caddyfile
+sprites.poketeamdex.duckdns.org {
+    reverse_proxy <same host the API site uses>:8010
+}
+```
+
+DuckDNS resolves `sprites.poketeamdex.duckdns.org` to the same IP as
+`poketeamdex.duckdns.org`; Caddy obtains its certificate automatically. When a custom domain
+replaces DuckDNS, change the site address and `SPRITES_PUBLIC_BASE_URL`.
+
+**Check:** `https://sprites.poketeamdex.duckdns.org/health` returns `{"status":"ok",…}`.
 
 ---
 

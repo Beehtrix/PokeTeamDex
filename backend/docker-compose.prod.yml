@@ -7,3 +7,20 @@ services:
     ports:
       - "8000:8000"
     command: sh /app/start.sh
+
+  # Self-hosted sprite service (#244). Serves /files/... itself; point any
+  # reverse proxy at port 8010 (see backend/SETUP.md → "Sprite service").
+  # Shares this project's network, so the API reaches it at http://sprites:8010.
+  sprites:
+    # Built by .github/workflows/deploy-sprites.yml. Set SPRITES_IMAGE_TAG to test a branch build.
+    image: ghcr.io/kwasiasante/poketeamdex-sprites:${SPRITES_IMAGE_TAG:-latest}
+    container_name: poketeamdex_sprites
+    restart: unless-stopped
+    ports:
+      - "8010:8010"
+    environment:
+      PUBLIC_BASE_URL: ${SPRITES_PUBLIC_BASE_URL:-https://sprites.poketeamdex.duckdns.org}
+    volumes:
+      # Host folder holding the images. Move the data to another drive by
+      # changing SPRITES_DATA_DIR; the container always sees it at /data.
+      - ${SPRITES_DATA_DIR:-./sprites-data}:/data
