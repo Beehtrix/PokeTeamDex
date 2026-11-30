@@ -316,7 +316,7 @@
   - [x] **Task F** *(optional)* — Frontend lazy-loading and provider hygiene audit post-B+C *(#239)*
   - [ ] **Sprite consolidation investigation** — single backend resolver for icons, battle sprites (all gens), HOME artwork, official artwork across all form variants; **decision: self-hosted sprite service** (mirrors PokeAPI/sprites, Showdown, PokeSprite, bamq, koenig on the home server; index + configurable preferences + admin UI; backend fills `SpriteUrlsFull` from it) *(#244)*
     - [x] Sprite service skeleton with self-served files (+ `https` navigation URL fix) *(#353)*
-    - [ ] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
+    - [x] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
     - [ ] Showdown importer *(#355)*
     - [ ] Index + matcher + unmatched report *(#356)*
     - [ ] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
