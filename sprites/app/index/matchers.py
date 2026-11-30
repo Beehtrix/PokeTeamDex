@@ -132,7 +132,12 @@ POKEAPI_EXTRAS: dict[str, str] = {
     "egg": "egg sprite",
     "egg-manaphy": "Manaphy egg sprite",
     "substitute": "Substitute doll",
-    "775-form-1": "Komala 'form-1': PokéAPI has no such form",
+}
+
+# Whole file names of art that shows a Pokémon in a look PokéAPI has no form
+# for: (Pokémon ID, why). Indexed as a bonus of that Pokémon.
+POKEAPI_BONUS_STEMS: dict[str, tuple[int, str]] = {
+    "775-form-1": (775, "Komala in another pose"),
 }
 
 
@@ -150,6 +155,10 @@ class PokeApiMatcher:
         base = self._layout(dirs[2:])
         if stem in POKEAPI_EXTRAS:
             return replace(base, reason=POKEAPI_EXTRAS[stem], known=True)
+        if stem in POKEAPI_BONUS_STEMS:
+            keys = self.names.keys_for_pokemon(POKEAPI_BONUS_STEMS[stem][0])
+            if keys:
+                return replace(base, keys=keys, bonus=True)
         return self._stem(base, POKEAPI_STEM_ALIASES.get(stem, stem))
 
     def _layout(self, dirs: list[str]) -> Match:
@@ -285,10 +294,17 @@ SHOWDOWN_EXTRAS: dict[str, str] = {
     "egg-manaphy": "Manaphy egg sprite",
     "substitute": "Substitute doll",
     "nidoran": "Nidoran with no gender: PokéAPI has only nidoran-f / nidoran-m",
-    "english": "not a Pokémon",
-    "swepa": "unknown upstream file",
-    "floette-eternal-l": "unknown Floette variant",
     "hoopa-mega": "Showdown-only Mega (no PokéAPI form)",
+}
+
+
+# Misnamed or variant Showdown sprites of a real Pokémon (checked by eye):
+# name → (PokéAPI name, why). Indexed as a bonus, so the regular file of the
+# same folder stays the default.
+SHOWDOWN_BONUS: dict[str, tuple[str, str]] = {
+    "swepa": ("spewpa", "older Spewpa animation, misnamed upstream"),
+    "english": ("grovyle", "Grovyle variant, misnamed upstream"),
+    "floette-eternal-l": ("floette-eternal", "larger Eternal Floette animation"),
 }
 
 
@@ -331,6 +347,10 @@ class ShowdownMatcher:
             m = Match(FRONT, style="dex", shiny=shiny)
         else:
             m = Match(FRONT, gen=int(name[3:]), shiny=shiny)
+        if stem in SHOWDOWN_BONUS:
+            found = self.resolver.resolve(SHOWDOWN_BONUS[stem][0])
+            if found:
+                return replace(m, keys=found.keys, bonus=True)
         extra = _showdown_extra(stem)
         if extra:
             return replace(m, reason=extra, known=True)
@@ -451,7 +471,7 @@ _KOENIG_STYLE_WORDS = {"3DS": "3ds", "Switch": "switch", "SwSh": "swsh", "LGPE":
                        "Optional": "optional"}
 
 KOENIG_EXTRAS: dict[str, str] = {
-    "blank": "blank icon", "darkrust": "not a Pokémon", "placeholder": "placeholder icon",
+    "blank": "blank icon", "darkrust": "fan-made design, not a PokéAPI Pokémon", "placeholder": "placeholder icon",
     "placeholder-empty": "placeholder icon", "placeholder-gba": "placeholder icon",
     "substitute": "Substitute doll", "zygarde-cell": "Zygarde Cell, not a form",
     "zygarde-core": "Zygarde Core, not a form", "lavendertownghost": "Lavender Town ghost",

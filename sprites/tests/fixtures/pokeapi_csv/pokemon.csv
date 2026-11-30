@@ -6,16 +6,20 @@ id,identifier,species_id,height,weight,base_experience,order,is_default
 32,nidoran-m,32,5,90,55,60,1
 122,mr-mime,122,13,545,161,194,1
 201,unown,201,5,50,118,297,1
+253,grovyle,253,9,216,142,348,1
 412,burmy,412,2,34,45,541,1
 422,shellos,422,3,63,65,553,1
 423,gastrodon,423,9,299,166,554,1
 445,garchomp,445,19,950,270,570,1
 479,rotom,479,3,3,154,587,1
 487,giratina-altered,487,45,7500,306,600,1
+665,spewpa,665,3,84,75,797,1
 668,pyroar-male,668,15,815,177,800,1
+670,floette,670,2,9,130,802,1
 678,meowstic-male,678,6,85,163,811,1
 716,xerneas,716,30,2150,306,856,1
 774,minior-red-meteor,774,3,400,154,933,1
+775,komala,775,4,199,168,947,1
 854,sinistea,854,1,2,62,1038,1
 869,alcremie,869,3,5,173,1053,1
 876,indeedee-male,876,9,280,166,1061,1
@@ -33,6 +37,7 @@ id,identifier,species_id,height,weight,base_experience,order,is_default
 10034,charizard-mega-x,6,17,1105,285,8,0
 10035,charizard-mega-y,6,17,1005,285,9,0
 10058,garchomp-mega,445,19,950,315,571,0
+10061,floette-eternal,670,2,9,243,803,0
 10080,pikachu-rock-star,25,4,60,112,37,0
 10081,pikachu-belle,25,4,60,112,38,0
 10082,pikachu-pop-star,25,4,60,112,39,0
@@ -75,6 +80,7 @@ id,identifier,species_id,height,weight,base_experience,order,is_default
 10274,ogerpon-hearthflame-mask,1017,12,398,275,,0
 10275,ogerpon-cornerstone-mask,1017,12,398,275,,0
 10295,pyroar-mega,668,15,933,,,0
+10296,floette-mega,670,2,1008,,,0
 10309,garchomp-mega-z,445,19,990,,,0
 10314,meowstic-male-mega,678,8,101,,,0
 10326,meowstic-female-mega,678,8,101,,,0

@@ -1,7 +1,7 @@
 """Sprite index tests (#356).
 
 Names come from a trimmed copy of PokéAPI's own CSVs (tests/fixtures/
-pokeapi_csv: the species below, with all their Pokémon and forms), so the
+pokeapi_csv: 28 species with all their Pokémon and forms), so the
 matchers are tested against real PokéAPI naming. No network.
 """
 
@@ -233,6 +233,8 @@ def test_pokeapi_quirks(pokeapi):
     assert m.keys == ("burmy", "burmy-plant") and m.bonus
     m = pokeapi.match("sprites/pokemon/egg.png")
     assert not m.keys and m.known
+    m = pokeapi.match("sprites/pokemon/shiny/775-form-1.png")  # Komala, another pose
+    assert m.bonus and m.shiny and m.keys and m.keys[0] == "komala"
 
 
 def test_showdown_folders_and_base_formes(showdown):
@@ -254,6 +256,11 @@ def test_showdown_extras_are_known_not_guessed(showdown):
     for path in ("gen5/syclant.png", "gen5/pokestarufo.png", "gen1/missingno.png", "dex/egg.png"):
         m = showdown.match(path)
         assert not m.keys and m.known, path
+    # Misnamed sprites of real Pokémon are bonus art, not extras.
+    m = showdown.match("gen5ani/swepa.gif")
+    assert m.keys == ("spewpa", "spewpa-icy-snow") and m.bonus  # + its default form
+    m = showdown.match("dex/english.png")
+    assert m.keys == ("grovyle",) and m.bonus
     m = showdown.match("gen5/pikachu-notaform.png")
     assert not m.keys and not m.known and m.guess == "pikachu"
     assert "pikachu-notaform" in m.reason
