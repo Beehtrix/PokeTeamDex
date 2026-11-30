@@ -314,7 +314,7 @@ docker compose exec sprites python -m app.importers status          # revision +
 docker compose exec sprites python -m app.importers prune           # delete revisions older than the previous one
 ```
 
-The first `--all` downloads about 4.6 GB, almost all of it from PokeAPI. After that, a source with
+The first `--all` downloads about 5.5 GB, almost all of it from PokeAPI. After that, a source with
 no upstream change is skipped in about a second, and a changed one downloads only the files that
 changed. Expect roughly 3× the imported size on disk: the published files, the git clone they
 come from, and a mostly hard-linked previous revision. Folder choices and pins can be changed

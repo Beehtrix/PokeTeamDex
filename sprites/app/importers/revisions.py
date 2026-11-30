@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import shutil
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -147,7 +148,7 @@ class RevisionStore:
             # Re-publishing a revision that is still on disk (e.g. pinning
             # back to the previous one): replace it with the fresh build.
             shutil.rmtree(final)
-        staging.rename(final)
+        _rename_with_retry(staging, final)
 
         _write_json(self.manifest_dir / f"{revision}.json", manifest)
         info = RevisionInfo(
@@ -191,6 +192,26 @@ def diff_manifests(old: dict[str, list], new: dict[str, list]) -> Diff:
         changed=changed,
         unchanged=len(common) - len(changed),
     )
+
+
+def _rename_with_retry(src: Path, dest: Path, attempts: int = 8, first_delay: float = 0.25) -> None:
+    """Rename a folder, retrying briefly on PermissionError.
+
+    On a Windows-hosted data folder (Docker Desktop bind mount, or running
+    natively) a folder can't be renamed while any program holds a file in it
+    open, and Defender or an editor's file watcher opens freshly written
+    files for a moment. Seen with 26k new files. Linux never hits this.
+    """
+    delay = first_delay
+    for attempt in range(attempts):
+        try:
+            src.rename(dest)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 4.0)
 
 
 def _hash(path: Path) -> tuple[str, int]:

@@ -40,8 +40,11 @@ class ImportResult:
 def selection_fingerprint(source: GitSource) -> str:
     """Changes when the include/exclude rules change, so a config edit
     re-imports the same commit with the new folder set."""
-    rules = "\n".join(f"{'+' if inc else '-'}{p}" for p, inc in source.rules())
-    return hashlib.sha256(rules.encode()).hexdigest()[:12]
+    lines = [f"{'+' if inc else '-'}{p}" for p, inc in source.rules()]
+    # Appended only when set, so sources without name exclusions keep the
+    # fingerprint they were first imported with.
+    lines += [f"!{name}/" for name in source.exclude_names]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:12]
 
 
 def import_git_source(

@@ -131,8 +131,15 @@ def test_pokeapi_defaults_keep_used_folders_and_skip_3d_renders():
         v + "generation-viii/sword-shield/25.png",
         v + "generation-ix/legends-za/25.png",
         v + "generation-ix/champions/shiny/25.png",
+        # No back sprites anywhere, 2D or 3D.
+        "sprites/pokemon/back/25.png",
+        "sprites/pokemon/back/shiny/25.png",
+        v + "generation-i/yellow/back/gray/25.png",
+        v + "generation-ix/scarlet-violet/back/25.png",
+        v + "generation-vii/ultra-sun-ultra-moon/back/shiny/25.png",
     ]:
         assert not pa.selects(skipped), skipped
+    assert pa.sparse_patterns()[-1] == "!back/"  # last, so it beats every include
 
 
 def test_icon_sources_are_pinned_to_the_icon_map_shas():
@@ -142,6 +149,25 @@ def test_icon_sources_are_pinned_to_the_icon_map_shas():
 
 
 # ── sources.toml ─────────────────────────────────────────────────────────────
+
+def test_name_exclusion_is_downloaded_never(data_settings, source, upstream):
+    upstream.write("sprites/pokemon/back/25.png", b"back")
+    upstream.write("sprites/pokemon/versions/3d/icons/back/25.png", b"icon-back")
+    upstream.commit()
+    no_back = GitSource(**{**source.__dict__, "exclude_names": ("back",)})
+
+    result = _import(data_settings, no_back)
+    root = _rev_dir(data_settings, source, result.info.revision)
+    clone = data_settings.data_dir / "git" / source.name
+    for rel in ["sprites/pokemon/back/25.png", "sprites/pokemon/versions/3d/icons/back/25.png"]:
+        assert not (root / rel).exists() and not (clone / rel).exists(), rel
+    assert (root / "sprites/pokemon/25.png").exists()
+
+
+def test_sources_toml_can_clear_name_exclusions(tmp_path):
+    (tmp_path / "sources.toml").write_text('[pokeapi]\nexclude_names = []\n', encoding="utf-8")
+    assert load_sources(tmp_path)["pokeapi"].selects("sprites/pokemon/back/25.png")
+
 
 def test_sources_toml_overrides(tmp_path):
     (tmp_path / "sources.toml").write_text(
@@ -261,6 +287,18 @@ def test_rule_change_reimports_same_commit(data_settings, source):
     assert (root / "sprites/pokemon/25.png").exists()
 
 
+def test_name_exclusion_change_reimports_same_commit(data_settings, source, upstream):
+    upstream.write("sprites/pokemon/back/25.png", b"back")
+    upstream.commit()
+    first = _import(data_settings, source)
+    no_back = GitSource(**{**source.__dict__, "exclude_names": ("back",)})
+
+    result = _import(data_settings, no_back)
+    assert result.status == "imported"
+    assert result.info.revision == first.info.revision
+    assert result.diff.removed == ["sprites/pokemon/back/25.png"]
+
+
 def test_no_matching_files_fails_and_keeps_current(data_settings, source):
     first = _import(data_settings, source)
     broken = GitSource(**{**source.__dict__, "include": ("does/not/exist/",), "exclude": ()})
@@ -335,3 +373,22 @@ def test_cli_import_all_status_and_prune(data_settings, upstream, capsys):
 def test_cli_rejects_unknown_source(data_settings):
     with pytest.raises(SystemExit):
         main(["import", "nope"], settings=data_settings)
+
+
+def test_publish_retries_a_briefly_locked_rename(data_settings, source, monkeypatch):
+    # Windows-hosted data folders refuse a folder rename while Defender or a
+    # file watcher has a new file open; the lock clears on its own.
+    real_rename = Path.rename
+    calls = {"n": 0}
+
+    def flaky_rename(self, target):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise PermissionError(13, "Permission denied")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", flaky_rename)
+    monkeypatch.setattr("app.importers.revisions.time.sleep", lambda _s: None)
+    result = _import(data_settings, source)
+    assert result.status == "imported" and calls["n"] == 3
+    assert (_rev_dir(data_settings, source, result.info.revision) / "sprites/pokemon/25.png").exists()

@@ -2,5 +2,13 @@
     "dotrush.roslyn.projectOrSolutionFiles": [
         "d:\\Projects\\Flutter\\PokeTeamDex\\build\\windows\\x64\\poke_team_dex.sln"
     ],
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+    // Local sprite-service data (#354): ~100k image files. Watching them slows
+    // VS Code and can briefly lock fresh files during an import.
+    "files.watcherExclude": {
+        "**/sprites-data/**": true
+    },
+    "search.exclude": {
+        "**/sprites-data/**": true
+    }
 }

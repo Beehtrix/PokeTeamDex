@@ -53,7 +53,8 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         failed = []
         for name in names:
             try:
-                import_git_source(settings, sources[name], force=args.force)
+                import_git_source(settings, sources[name], force=args.force,
+                                  log=lambda msg: print(msg, flush=True))
             except SourceImportError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed.append(name)

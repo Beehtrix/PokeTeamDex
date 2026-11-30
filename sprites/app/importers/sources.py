@@ -3,7 +3,8 @@
 Folder selection is a list of path rules. Each rule is a repo-relative folder
 (ending in "/") or file. The longest rule that matches a path decides, so an
 excluded folder can have a re-included subfolder (e.g. a 3D game folder is
-skipped but its small icons/ folder is kept).
+skipped but its small icons/ folder is kept). ``exclude_names`` drops
+folders with a given name at any depth (PokeAPI: every back/ folder).
 
 Any field can be overridden on the server, without rebuilding the image, in
 <DATA_DIR>/sources.toml:
@@ -11,6 +12,7 @@ Any field can be overridden on the server, without rebuilding the image, in
     [pokeapi]
     ref = "0123abcd..."                 # pin a commit instead of tracking master
     exclude_extra = ["sprites/pokemon/other/dream-world/"]
+    exclude_names = []                  # import back sprites again
 
     [koenig]
     enabled = false
@@ -35,6 +37,9 @@ class GitSource:
     ref: str
     include: tuple[str, ...]
     exclude: tuple[str, ...] = ()
+    # Folder names skipped at any depth, overriding every include rule
+    # (e.g. "back" drops back sprites from every game folder).
+    exclude_names: tuple[str, ...] = ()
     enabled: bool = True
     description: str = ""
 
@@ -49,6 +54,8 @@ class GitSource:
 
     def selects(self, path: str) -> bool:
         """Whether a repo-relative file path is imported."""
+        if any(part in self.exclude_names for part in path.split("/")[:-1]):
+            return False
         decision = False
         for prefix, included in self.rules():
             if _matches(path, prefix):
@@ -59,10 +66,13 @@ class GitSource:
         """Non-cone sparse-checkout patterns equivalent to ``selects``.
 
         Git applies them in order and the last match wins, the same as the
-        longest-prefix rule above. ``selects`` still filters the checkout, so
-        the published files never depend on git's matching alone.
+        longest-prefix rule above; the name exclusions come last so they
+        always win. ``selects`` still filters the checkout, so the published
+        files never depend on git's matching alone.
         """
-        return [("" if included else "!") + "/" + prefix for prefix, included in self.rules()]
+        patterns = [("" if included else "!") + "/" + prefix for prefix, included in self.rules()]
+        # No leading slash: gitignore syntax for "a folder with this name anywhere".
+        return patterns + [f"!{name}/" for name in self.exclude_names]
 
 
 def _matches(path: str, prefix: str) -> bool:
@@ -80,9 +90,10 @@ DEFAULT_SOURCES: dict[str, GitSource] = {
             name="pokeapi",
             repo="https://github.com/PokeAPI/sprites.git",
             ref="master",  # the backend links to master today
-            # Everything the app uses (~4.5 GB): root front/back/shiny/female,
-            # HOME, official artwork, dream world, Gen 1-6 game folders, Gen 7
-            # Ultra Sun/Ultra Moon, Gen 9 Scarlet/Violet, and every icons/ folder.
+            # Everything the app uses (~5.4 GB, 52k files): root front/shiny/
+            # female, HOME, official artwork, dream world, Gen 1-6 game folders,
+            # Gen 7 Ultra Sun/Ultra Moon, Gen 9 Scarlet/Violet, and every icons/
+            # folder. No back sprites anywhere (unused; 3.8 GB in the 3D folders).
             include=(
                 _PA,
                 _PA_V + "generation-vii/lets-go-pikachu-lets-go-eevee/icons/",
@@ -103,6 +114,7 @@ DEFAULT_SOURCES: dict[str, GitSource] = {
                 _PA_V + "generation-ix/champions/",
                 _PA_V + "generation-ix/legends-za/",
             ),
+            exclude_names=("back",),
             description="PokeAPI/sprites: game sprites, HOME, official artwork, icons",
         ),
         GitSource(
@@ -141,6 +153,7 @@ class _Override:
     exclude: list[str] | None = None
     include_extra: list[str] = field(default_factory=list)
     exclude_extra: list[str] = field(default_factory=list)
+    exclude_names: list[str] | None = None
 
 
 def load_sources(data_dir: Path) -> dict[str, GitSource]:
@@ -167,5 +180,6 @@ def load_sources(data_dir: Path) -> dict[str, GitSource]:
             enabled=base.enabled if o.enabled is None else o.enabled,
             include=tuple(o.include if o.include is not None else base.include) + tuple(o.include_extra),
             exclude=tuple(o.exclude if o.exclude is not None else base.exclude) + tuple(o.exclude_extra),
+            exclude_names=tuple(o.exclude_names if o.exclude_names is not None else base.exclude_names),
         )
     return sources

@@ -49,7 +49,7 @@ python -m app.importers prune [--dry-run]       # keep current + previous revisi
 
 | Source | Repo | Ref | Imported folders |
 |---|---|---|---|
-| `pokeapi` | PokeAPI/sprites | `master` | `sprites/pokemon/` minus unused 3D renders (Let's Go; Gen 8 BDSP/Legends Arceus/Sword-Shield; Gen 9 Champions/Legends Z-A; their `icons/` are kept) and `other/showdown/` (#355 mirrors Showdown itself). About 4.5 GB. |
+| `pokeapi` | PokeAPI/sprites | `master` | `sprites/pokemon/` minus unused 3D renders (Let's Go; Gen 8 BDSP/Legends Arceus/Sword-Shield; Gen 9 Champions/Legends Z-A; their `icons/` are kept) and `other/showdown/` (#355 mirrors Showdown itself). No `back/` folders anywhere (unused). About 5.4 GB, 52k files. |
 | `pokesprite` | msikma/pokesprite | `c5aaa61` (pinned) | `pokemon-gen7x/`, `pokemon-gen8/` |
 | `bamq` | bamq/pokemon-sprites | `c1958e7` (pinned) | `pokemon/` |
 | `koenig` | koenigderluegner/pokemon-sprites | `main` | `apps/pokemon-sprite/sprites/` (26,576 icons) |
