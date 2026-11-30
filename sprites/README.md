@@ -72,6 +72,7 @@ How a git import works:
 - **Report:** the old current revision becomes previous, and the import prints added/removed/changed counts with sample paths.
 - **Prune:** after an import that changed something, revisions other than current and previous are deleted, and `git gc` drops the old commits' objects from the clone. `prune` runs the same cleanup by hand; it refuses while an import of the source is running.
 - **Failure:** a failed import leaves the current revision untouched. Only one import per source runs at a time (`flock`).
+- **Windows data folder:** antivirus or a file watcher can lock new files for a while, which blocks the final folder rename. The importer retries for up to 5 minutes and says so; Linux never waits.
 
 How the Showdown import works:
 - **List:** each folder's directory listing (`<folder>/?view=dir`) gives every file's name, size and modification time. The sprites root lists dozens of folders we don't use, so the folder list is config, not discovered.

@@ -434,3 +434,23 @@ def test_publish_retries_a_briefly_locked_rename(data_settings, source, monkeypa
     result = _import(data_settings, source)
     assert result.status == "imported" and calls["n"] == 3
     assert (_rev_dir(data_settings, source, result.info.revision) / "sprites/pokemon/25.png").exists()
+
+
+def test_rename_waits_minutes_then_gives_up(tmp_path, monkeypatch):
+    from app.importers import revisions
+
+    clock = {"t": 0.0}
+    monkeypatch.setattr(revisions.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(revisions.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    calls = {"n": 0}
+
+    def locked(self, target):
+        calls["n"] += 1
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "rename", locked)
+    with pytest.raises(PermissionError):
+        revisions._rename_with_retry(tmp_path / "a", tmp_path / "b")
+    # Kept retrying for the whole window (a 50k-file publish needed > 16 s).
+    assert clock["t"] >= revisions.RENAME_WAIT_SECONDS
+    assert calls["n"] > 8

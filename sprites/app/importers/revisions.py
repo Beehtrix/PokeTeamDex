@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -212,24 +213,39 @@ def diff_manifests(old: dict[str, list], new: dict[str, list]) -> Diff:
     )
 
 
-def _rename_with_retry(src: Path, dest: Path, attempts: int = 8, first_delay: float = 0.25) -> None:
-    """Rename a folder, retrying briefly on PermissionError.
+RENAME_WAIT_SECONDS = 300.0
+
+
+def _rename_with_retry(src: Path, dest: Path, timeout: float = RENAME_WAIT_SECONDS) -> None:
+    """Rename a folder, retrying on PermissionError for up to ``timeout`` seconds.
 
     On a Windows-hosted data folder (Docker Desktop bind mount, or running
     natively) a folder can't be renamed while any program holds a file in it
     open, and Defender or an editor's file watcher opens freshly written
-    files for a moment. Seen with 26k new files. Linux never hits this.
+    files. The lock clears on its own, but with 50k new files that took
+    longer than 16 s, so wait minutes rather than seconds. Linux never hits
+    this, so the wait costs nothing there.
     """
-    delay = first_delay
-    for attempt in range(attempts):
+    deadline = time.monotonic() + timeout
+    delay = 0.25
+    warned = False
+    while True:
         try:
             src.rename(dest)
             return
         except PermissionError:
-            if attempt == attempts - 1:
+            if time.monotonic() >= deadline:
                 raise
+            if not warned:
+                print(
+                    f"{src.name}: a file in it is open in another program (antivirus or a file "
+                    f"watcher?); retrying the rename for up to {timeout / 60:.0f} min",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                warned = True
             time.sleep(delay)
-            delay = min(delay * 2, 4.0)
+            delay = min(delay * 2, 5.0)
 
 
 def _hash(path: Path) -> tuple[str, int]:
