@@ -309,21 +309,31 @@ them by hand when you want upstream changes.
 
 ```bash
 cd ~/docker/services/poketeamdex
-docker compose exec sprites python -m app.importers import --all   # all git sources (#354)
+docker compose exec sprites python -m app.importers import --all   # git sources (#354) + Showdown (#355)
+docker compose exec sprites python -m app.importers import showdown # one source
 docker compose exec sprites python -m app.importers status          # revision + file count per source
 docker compose exec sprites python -m app.importers prune           # by hand; imports already do it (below)
 ```
 
-The first `--all` downloads about 5.5 GB, almost all of it from PokeAPI. After that, a source with
-no upstream change is skipped in about a second, and a changed one downloads only the files that
-changed. Expect roughly 3× the imported size on disk: the published files, the git clone they
-come from, and a mostly hard-linked previous revision.
+The first `--all` downloads about 6 GB: 5.4 GB from PokeAPI and 540 MB (19k files) from Showdown.
+Showdown is fetched one file at a time, 5 requests a second, so its first import takes about an
+hour; an interrupted import resumes where it stopped when you run it again. After that, a source
+with no upstream change is skipped in seconds, and a changed one downloads only the files that
+changed. On disk, expect roughly 3× the imported size for the git sources (the published files,
+the git clone they come from, and a mostly hard-linked previous revision) and about 1× for
+Showdown (its mirror and revisions share hard-linked files).
+
+If Showdown changes its folder listing page, or a folder suddenly loses more than 10% of its
+files, the Showdown import fails and the current revision keeps serving. Pass `--force` once you
+have checked that upstream really removed the files.
 
 Cleanup is automatic: after an import that changes a source, the importer deletes revisions older
 than the previous one and drops the old commits' images from that source's git clone (`git gc`).
 `prune` does the same by hand, for every source. The git clone itself is never deleted: it's what
 makes the next update download only changed files. Deleting `<SPRITES_DATA_DIR>/git/<source>` is
-safe (nothing serves from it); the next upstream change re-clones it.
+safe (nothing serves from it); the next upstream change re-clones it. Showdown's equivalent is
+`<SPRITES_DATA_DIR>/mirror/showdown`; deleting it makes the next Showdown import download
+everything again.
 
 Folder choices and pins can be changed without a rebuild in `<SPRITES_DATA_DIR>/sources.toml`
 (see `sprites/README.md`).

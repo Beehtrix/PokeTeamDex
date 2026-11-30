@@ -9,32 +9,23 @@ the short commit SHA as the revision.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import os
 import shutil
 import subprocess
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable
 
 from app.config import Settings
-from app.importers.revisions import Diff, RevisionInfo, RevisionStore
+from app.importers.common import ImportResult, SourceImportError, prune_revisions
+from app.importers.common import lock as _lock
+from app.importers.common import lock_path as _lock_path
+from app.importers.revisions import RevisionStore
 from app.importers.sources import GitSource
 
+__all__ = ["ImportResult", "SourceImportError", "import_git_source", "prune_source"]
+
 REVISION_LEN = 12
-
-
-class SourceImportError(RuntimeError):
-    """An import failed; the current revision is left untouched."""
-
-
-@dataclass
-class ImportResult:
-    source: str
-    status: str  # "imported" | "up-to-date"
-    info: RevisionInfo
-    diff: Diff | None = None
 
 
 def selection_fingerprint(source: GitSource) -> str:
@@ -102,9 +93,7 @@ def prune_source(settings: Settings, name: str, *, log: Callable[[str], None] = 
 
 
 def _prune(settings: Settings, store: RevisionStore, name: str, log: Callable[[str], None]) -> list[Path]:
-    removed = store.prune()
-    for p in removed:
-        log(f"{name}: removed {p.relative_to(settings.data_dir).as_posix()}")
+    removed = prune_revisions(settings, store, log)
     prune_clone(settings, name)
     return removed
 
@@ -165,10 +154,6 @@ def selected_files(source: GitSource, workdir: Path) -> list[str]:
     return paths
 
 
-def _lock_path(settings: Settings, name: str) -> Path:
-    return settings.data_dir / "imports" / f".{name}.lock"
-
-
 def _is_clone_of(workdir: Path, repo: str) -> bool:
     if not (workdir / ".git").is_dir():
         return False
@@ -195,24 +180,3 @@ def _git(args: list[str], cwd: Path | None = None) -> str:
     if proc.returncode != 0:
         raise SourceImportError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
     return proc.stdout
-
-
-@contextlib.contextmanager
-def _lock(path: Path) -> Iterator[None]:
-    """One import per source at a time. Uses flock where available (Linux,
-    i.e. the container), so a crashed import never leaves a stale lock."""
-    try:
-        import fcntl
-    except ImportError:  # Windows dev machine: no cross-process lock
-        yield
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise SourceImportError(f"another import of {path.stem.lstrip('.')} is already running") from None
-        try:
-            yield
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)

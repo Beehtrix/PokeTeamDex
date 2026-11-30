@@ -1,8 +1,10 @@
-"""Sprite import command line (#354).
+"""Sprite import command line (#354, #355).
 
-    python -m app.importers import pokeapi koenig   # named sources
+    python -m app.importers import pokeapi showdown # named sources
     python -m app.importers import --all            # every enabled source
     python -m app.importers import pokeapi --force  # rebuild even if up to date
+                                                    # (showdown: also accept a folder
+                                                    # that lost >10% of its files)
     python -m app.importers status
     python -m app.importers prune [--dry-run]       # keep current + previous only
 
@@ -17,9 +19,10 @@ import argparse
 import sys
 
 from app.config import Settings
-from app.importers.git_import import SourceImportError, import_git_source, prune_source
+from app.importers import git_import, showdown_import
+from app.importers.common import SourceImportError
 from app.importers.revisions import RevisionStore
-from app.importers.sources import load_sources
+from app.importers.sources import GitSource, ShowdownSource, load_sources
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
@@ -59,9 +62,11 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         names = [n for n, s in sources.items() if s.enabled] if args.all else args.sources
         failed = []
         for name in names:
+            source = sources[name]
+            importer = (showdown_import.import_showdown if isinstance(source, ShowdownSource)
+                        else git_import.import_git_source)
             try:
-                import_git_source(settings, sources[name], force=args.force,
-                                  prune=not args.no_prune, log=log)
+                importer(settings, source, force=args.force, prune=not args.no_prune, log=log)
             except SourceImportError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed.append(name)
@@ -74,7 +79,11 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         for name, source in sources.items():
             state = RevisionStore(settings, name).load_state()
             flag = "" if source.enabled else " (disabled)"
-            print(f"{name}{flag}: {source.repo} @ {source.ref}")
+            if isinstance(source, GitSource):
+                print(f"{name}{flag}: {source.repo} @ {source.ref}")
+            else:
+                n = len(source.folders)
+                print(f"{name}{flag}: {source.base_url} ({n} folder{'' if n == 1 else 's'})")
             for label, info in (("current", state.current), ("previous", state.previous)):
                 if info:
                     print(f"  {label:8} {info.revision}  {info.file_count} files, "
@@ -85,13 +94,14 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
 
     if args.command == "prune":
         failed = []
-        for name in sources:
+        for name, source in sources.items():
             if args.dry_run:
                 for p in RevisionStore(settings, name).prunable():
                     print(f"{name}: would remove {p.relative_to(settings.data_dir).as_posix()}")
                 continue
+            module = showdown_import if isinstance(source, ShowdownSource) else git_import
             try:
-                prune_source(settings, name, log=log)
+                module.prune_source(settings, name, log=log)
             except SourceImportError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed.append(name)
