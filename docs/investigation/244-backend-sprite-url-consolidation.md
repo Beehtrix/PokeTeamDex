@@ -181,7 +181,7 @@ The matching key is **the PokéAPI name** (the same key the icon map uses since 
 - **Showdown base formes:** a bare Showdown name is the species' base forme. For `maushold`, `minior` and `xerneas` that differs from PokéAPI's default form (`xerneas` = Active, the §2.3 confusion again).
 - **Cosmetic extras:** koenig's Bonus, GO and Extra icons are indexed under their Pokémon with `bonus` set, never as a default.
 - **Manual matches:** stored in their own table, `manual_key`, keyed by source and path, so they survive rebuilds.
-- **Result:** 104,388 images, 0 unmatched, 1,013 known extras (CAP, Pokéstar, eggs, placeholders). Every species 1–1025 has an icon, a front sprite, a HOME render and official artwork.
+- **Result:** 104,388 images, 0 unmatched, 877 known extras (CAP, Pokéstar, eggs, placeholders). Every species 1–1025 has an icon, a front sprite, a HOME render and official artwork.
 
 ### 4.3 Lookup API (internal)
 
