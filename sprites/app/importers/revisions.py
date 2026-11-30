@@ -33,7 +33,7 @@ STAGING_PREFIX = ".staging-"
 @dataclass(frozen=True)
 class RevisionInfo:
     revision: str  # folder name under files/<source>/
-    upstream: str  # full upstream identifier (git commit SHA)
+    upstream: str  # full upstream identifier (git commit SHA; Showdown: listing fingerprint)
     imported_at: str
     file_count: int
     bytes: int
@@ -111,10 +111,22 @@ class RevisionStore:
     # ── publish ──────────────────────────────────────────────────────────────
 
     def publish(
-        self, revision: str, upstream: str, root: Path, paths: list[str], *, selection: str = ""
+        self,
+        revision: str,
+        upstream: str,
+        root: Path,
+        paths: list[str],
+        *,
+        selection: str = "",
+        link_from_root: bool = False,
     ) -> tuple[RevisionInfo, Diff]:
         """Copy ``paths`` (relative to ``root``) into files/<source>/<revision>/
-        and make it the current revision. The old current becomes previous."""
+        and make it the current revision. The old current becomes previous.
+
+        ``link_from_root``: hard-link new files from ``root`` instead of
+        copying them. Only for a ``root`` whose files are replaced, never
+        modified in place (the Showdown mirror writes a temp file and renames
+        it), or a later update would change a published revision."""
         state = self.load_state()
         base = state.current
         base_manifest = self.load_manifest(base.revision) if base else {}
@@ -141,6 +153,12 @@ class RevisionStore:
                     continue
                 except OSError:
                     pass  # different filesystem, or the old file is gone: copy
+            if link_from_root:
+                try:
+                    os.link(src, dest)
+                    continue
+                except OSError:
+                    pass
             shutil.copy2(src, dest)
 
         final = self.source_dir / revision

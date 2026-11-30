@@ -1,4 +1,5 @@
-"""Git-hosted sprite sources and the folders imported from each (#354).
+"""Sprite sources and what is imported from each: the git-hosted ones (#354)
+and Pokémon Showdown's published sprite folders (#355).
 
 Folder selection is a list of path rules. Each rule is a repo-relative folder
 (ending in "/") or file. The longest rule that matches a path decides, so an
@@ -16,6 +17,10 @@ Any field can be overridden on the server, without rebuilding the image, in
 
     [koenig]
     enabled = false
+
+    [showdown]
+    folders_extra = ["itemicons"]       # mirror another Showdown folder too
+    request_interval = 0.5              # seconds between requests
 """
 
 from __future__ import annotations
@@ -75,6 +80,32 @@ class GitSource:
         return patterns + [f"!{name}/" for name in self.exclude_names]
 
 
+@dataclass(frozen=True)
+class ShowdownSource:
+    """Pokémon Showdown's published sprites, mirrored over HTTP (#355).
+
+    The sprites root does list its folders, but it also lists dozens we don't
+    use (back sprites, per-game variants, trainers, AFD), so the folders to
+    mirror are named here. Each folder's directory listing is the source of
+    truth: its file names, sizes and modification times.
+    """
+
+    name: str
+    base_url: str
+    folders: tuple[str, ...]
+    # Minimum seconds between two requests (listings and files alike).
+    request_interval: float = 0.2
+    user_agent: str = "PokeTeamDex-sprite-mirror/1.0"
+    enabled: bool = True
+    description: str = ""
+
+    def folder_url(self, folder: str) -> str:
+        return f"{self.base_url.rstrip('/')}/{folder}/"
+
+
+Source = GitSource | ShowdownSource
+
+
 def _matches(path: str, prefix: str) -> bool:
     return path.startswith(prefix) if prefix.endswith("/") else path == prefix
 
@@ -83,7 +114,24 @@ def is_full_sha(ref: str) -> bool:
     return len(ref) == 40 and all(c in "0123456789abcdef" for c in ref.lower())
 
 
-DEFAULT_SOURCES: dict[str, GitSource] = {
+SHOWDOWN_FOLDERS: tuple[str, ...] = (
+    # Per-generation battle sprites. Gen 1 has no shiny folder, and there is
+    # no gen6-shiny (both 404 upstream).
+    "gen1",
+    "gen2", "gen2-shiny",
+    "gen3", "gen3-shiny",
+    "gen4", "gen4-shiny",
+    "gen5", "gen5-shiny",
+    "gen6",
+    # Animated: Black/White style (Gen 1-5) and the 3D models (all gens).
+    "gen5ani", "gen5ani-shiny",
+    "ani", "ani-shiny",
+    # Static renders for gens without a battle sprite folder, and HOME.
+    "dex", "dex-shiny",
+    "home", "home-shiny",
+)
+
+DEFAULT_SOURCES: dict[str, Source] = {
     s.name: s
     for s in [
         GitSource(
@@ -140,6 +188,12 @@ DEFAULT_SOURCES: dict[str, GitSource] = {
             include=("apps/pokemon-sprite/sprites/",),
             description="koenigderluegner/pokemon-sprites: menu icons incl. Legends Z-A Megas",
         ),
+        ShowdownSource(
+            name="showdown",
+            base_url="https://play.pokemonshowdown.com/sprites",
+            folders=SHOWDOWN_FOLDERS,
+            description="Pokémon Showdown: battle sprites per gen, animated, dex and HOME renders",
+        ),
     ]
 }
 
@@ -156,7 +210,17 @@ class _Override:
     exclude_names: list[str] | None = None
 
 
-def load_sources(data_dir: Path) -> dict[str, GitSource]:
+@dataclass
+class _ShowdownOverride:
+    base_url: str | None = None
+    enabled: bool | None = None
+    folders: list[str] | None = None
+    folders_extra: list[str] = field(default_factory=list)
+    request_interval: float | None = None
+    user_agent: str | None = None
+
+
+def load_sources(data_dir: Path) -> dict[str, Source]:
     """Defaults merged with <data_dir>/sources.toml, if present."""
     path = data_dir / "sources.toml"
     if not path.is_file():
@@ -168,11 +232,14 @@ def load_sources(data_dir: Path) -> dict[str, GitSource]:
     for name, values in raw.items():
         if name not in sources:
             raise ValueError(f"{path}: unknown source [{name}] (known: {', '.join(sources)})")
+        base = sources[name]
+        if isinstance(base, ShowdownSource):
+            sources[name] = _apply_showdown(path, base, values)
+            continue
         try:
             o = _Override(**values)
         except TypeError as exc:
             raise ValueError(f"{path}: [{name}]: {exc}") from None
-        base = sources[name]
         sources[name] = replace(
             base,
             ref=o.ref or base.ref,
@@ -183,3 +250,27 @@ def load_sources(data_dir: Path) -> dict[str, GitSource]:
             exclude_names=tuple(o.exclude_names if o.exclude_names is not None else base.exclude_names),
         )
     return sources
+
+
+def _apply_showdown(path: Path, base: ShowdownSource, values: dict) -> ShowdownSource:
+    try:
+        o = _ShowdownOverride(**values)
+    except TypeError as exc:
+        raise ValueError(f"{path}: [{base.name}]: {exc}") from None
+    folders = tuple(o.folders if o.folders is not None else base.folders) + tuple(o.folders_extra)
+    for folder in folders:
+        # One path segment: the importer joins it into URLs and file paths.
+        if not folder or folder in (".", "..") or any(c in folder for c in "/\\?#%"):
+            raise ValueError(f"{path}: [{base.name}]: bad folder name {folder!r}")
+    if len(set(folders)) != len(folders):
+        raise ValueError(f"{path}: [{base.name}]: folders are listed twice")
+    if o.request_interval is not None and o.request_interval < 0:
+        raise ValueError(f"{path}: [{base.name}]: request_interval must be >= 0")
+    return replace(
+        base,
+        base_url=o.base_url or base.base_url,
+        enabled=base.enabled if o.enabled is None else o.enabled,
+        folders=folders,
+        request_interval=base.request_interval if o.request_interval is None else o.request_interval,
+        user_agent=o.user_agent or base.user_agent,
+    )
