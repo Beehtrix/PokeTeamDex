@@ -10,7 +10,8 @@ each file's name, size and modification time (UTC). The importer:
 2. Keeps a mirror at <DATA_DIR>/mirror/<source>/ and downloads only files
    whose listed size or date changed since they were mirrored, with
    If-None-Match / If-Modified-Since. Each download is checked against the
-   listed size. Requests are spaced ``request_interval`` apart, and 429/5xx
+   listed size (or, for an image Cloudflare Polish optimised, against the
+   original size Cloudflare reports). Requests are spaced ``request_interval`` apart, and 429/5xx
    responses are retried with backoff (honouring Retry-After).
 3. Records progress in the mirror's state file as it goes, so an
    interrupted import resumes where it stopped.
@@ -54,6 +55,8 @@ MAX_SHRINK = 0.10
 MAX_ATTEMPTS = 5
 MAX_RETRY_AFTER = 300.0
 
+# Cloudflare Polish header, e.g. "ok, orig_size=107492".
+_POLISHED_RE = re.compile(r"\borig_size=(\d+)\b")
 _SIZE_RE = re.compile(r"^(\d+(?:\.(\d+))?) (bytes|KiB|MiB|GiB)$")
 _MTIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
 _UNITS = {"bytes": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3}
@@ -371,16 +374,27 @@ class Mirror:
         # mirror files, and must keep the old content.
         os.replace(tmp, dest)
 
-    def record(self, path: str, entry: Entry, resp: httpx.Response | None) -> None:
-        st = {"size": entry.size, "mtime": entry.mtime}
+    def record(
+        self, path: str, entry: Entry, resp: httpx.Response | None, *, orig_size: int | None = None
+    ) -> None:
+        """``orig_size``: the upstream size of a file Cloudflare Polish
+        optimised (the mirrored bytes are smaller than the listing says)."""
+        st: dict = {"size": entry.size, "mtime": entry.mtime}
         old = self.state.get(path, {})
         if resp is not None and resp.status_code == 200:
             for key, header in (("etag", "etag"), ("last_modified", "last-modified")):
                 if resp.headers.get(header):
                     st[key] = resp.headers[header]
-        else:  # 304: the validators we sent still hold
-            st.update({k: old[k] for k in ("etag", "last_modified") if k in old})
+            if orig_size is not None:
+                st["orig_size"] = orig_size
+        else:  # 304: the validators we sent, and the file we kept, still hold
+            st.update({k: old[k] for k in ("etag", "last_modified", "orig_size") if k in old})
         self.state[path] = st
+
+    def upstream_size(self, path: str) -> int:
+        """Size of the mirrored file as upstream has it (before Polish)."""
+        orig = self.state.get(path, {}).get("orig_size")
+        return int(orig) if orig is not None else (self.root / path).stat().st_size
 
     def save(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
@@ -542,26 +556,29 @@ def _download(
     if removed:
         log(f"{source.name}: removed {removed} files no longer listed from the mirror")
     log(f"{source.name}: {len(todo)} of {len(selection.entries)} files to download")
-    not_modified = 0
+    not_modified = polished = 0
     try:
         for i, (path, folder, entry) in enumerate(todo, 1):
             url = source.folder_url(folder) + entry.href
             conditional = mirror.conditional_headers(path)
             resp = http.get(url, headers=conditional)
             if resp.status_code == 304 and (
-                not conditional or not size_matches(entry.size, (mirror.root / path).stat().st_size)
+                not conditional or not size_matches(entry.size, mirror.upstream_size(path))
             ):
                 # An unasked-for 304, or "not modified" while the listing gives
                 # a different size: trust neither, fetch the file plainly.
                 resp = http.get(url)
+            orig_size = None
             if resp.status_code == 304:
                 not_modified += 1
             elif resp.status_code == 200:
-                _check_file(source, url, entry, resp)
+                orig_size = _check_file(source, url, entry, resp)
+                if orig_size is not None:
+                    polished += 1
                 mirror.write(path, resp.content)
             else:
                 raise SourceImportError(f"{source.name}: GET {url}: HTTP {resp.status_code}")
-            mirror.record(path, entry, resp)
+            mirror.record(path, entry, resp, orig_size=orig_size)
             if i % STATE_SAVE_EVERY == 0:
                 mirror.save()
                 log(f"{source.name}: downloaded {i}/{len(todo)}")
@@ -569,18 +586,38 @@ def _download(
         mirror.save()  # keeps progress for the next run, even on failure
     if not_modified:
         log(f"{source.name}: {not_modified} files unchanged (HTTP 304)")
+    if polished:
+        log(f"{source.name}: {polished} files arrived optimised by Cloudflare Polish (smaller than listed; "
+            "checked against Cloudflare's reported original size)")
 
 
-def _check_file(source: ShowdownSource, url: str, entry: Entry, resp: httpx.Response) -> None:
+def _check_file(source: ShowdownSource, url: str, entry: Entry, resp: httpx.Response) -> int | None:
+    """Raise unless ``resp`` is the image the listing describes. Returns the
+    original size when Cloudflare Polish served an optimised copy.
+
+    Showdown is behind Cloudflare with Polish on, which recompresses some
+    images on cache hits: e.g. ani-shiny/absol-mega.gif comes back as 107,443
+    bytes, ``cf-polished: ok, orig_size=107492``, against a listed 104.97 KiB
+    (107,492). Polish renumbered its palette; no visible pixel changed. That
+    copy is what Showdown serves every visitor, and requesting the original
+    means skipping Cloudflare's cache, so it is accepted when Cloudflare's
+    reported original size matches the listing.
+    """
     ctype = resp.headers.get("content-type", "")
     want_webp = entry.name.lower().endswith(".webp")
     if not ctype.startswith("image/") or (ctype.startswith("image/webp") and not want_webp):
         raise SourceImportError(f"{source.name}: {url} returned {ctype!r}, not the image the listing describes")
-    if not size_matches(entry.size, len(resp.content)):
-        raise SourceImportError(
-            f"{source.name}: {url} is {len(resp.content)} bytes but the listing says {entry.size}; "
-            "the folder may be changing upstream, re-run later"
-        )
+    actual = len(resp.content)
+    if size_matches(entry.size, actual):
+        return None
+    m = _POLISHED_RE.search(resp.headers.get("cf-polished", ""))
+    if m and actual < int(m.group(1)) and size_matches(entry.size, int(m.group(1))):
+        return int(m.group(1))
+    polish = f" (Cloudflare reports original size {m.group(1)})" if m else ""
+    raise SourceImportError(
+        f"{source.name}: {url} is {actual} bytes{polish} but the listing says {entry.size}; "
+        "the folder may be changing upstream, re-run later"
+    )
 
 
 def _new_revision_name(store: RevisionStore, date: str) -> str:

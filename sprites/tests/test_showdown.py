@@ -55,6 +55,9 @@ class FakeShowdown:
         self.status: dict[str, int] = {}  # "<folder>/<name>" -> forced status
         self.wrong_size: set[str] = set()  # body differs from the listed size
         self.throttle = 0  # answer the next N requests with 429
+        # "<folder>/<name>" -> (optimised body, reported orig_size or None for the true one):
+        # what Cloudflare Polish does on a cache hit.
+        self.polish: dict[str, tuple[bytes, int | None]] = {}
 
     def put(self, folder: str, name: str, data: bytes, mtime: str = OLD) -> None:
         self.folders.setdefault(folder, {})[name] = (data, mtime)
@@ -96,9 +99,12 @@ class FakeShowdown:
         if request.headers.get("if-none-match") == etag:
             return httpx.Response(304, headers={"etag": etag})
         ctype = "image/gif" if name.endswith(".gif") else "image/png"
-        return httpx.Response(200, content=data, headers={
-            "content-type": ctype, "etag": etag, "last-modified": last_mod,
-        })
+        headers = {"content-type": ctype, "etag": etag, "last-modified": last_mod}
+        if rel in self.polish:
+            body, orig = self.polish[rel]
+            headers["cf-polished"] = f"ok, orig_size={orig if orig is not None else len(data)}"
+            data = body
+        return httpx.Response(200, content=data, headers=headers)
 
     def listing(self, folder: str) -> str:
         rows = []
@@ -520,3 +526,30 @@ def test_unrequested_not_modified_fails_cleanly(data_settings, source, fake):
     with pytest.raises(SourceImportError, match="missing from the mirror"):
         import_showdown(data_settings, source, client=httpx.Client(transport=httpx.MockTransport(handler)),
                         sleep=clock.sleep, clock=clock, log=lambda _m: None)
+
+
+def test_cloudflare_polished_copy_is_accepted_by_its_original_size(data_settings, source, fake):
+    # Real case: ani-shiny/absol-mega.gif, listed 104.97 KiB (107,492 bytes),
+    # served as 107,443 bytes with "cf-polished: ok, orig_size=107492".
+    fake.put("ani", "absol-mega.gif", b"A" * 107492)
+    fake.polish = {"ani/absol-mega.gif": (b"A" * 107443, None)}
+    result = _import(data_settings, source, fake)
+    assert result.status == "imported"
+    mirror = Mirror(data_settings.data_dir / "mirror/showdown")
+    assert (mirror.root / "ani/absol-mega.gif").stat().st_size == 107443
+    assert mirror.state["ani/absol-mega.gif"]["orig_size"] == 107492
+
+    # Re-dated upstream, same file: the 304 is trusted because the listing
+    # matches the recorded original size, not the smaller mirrored file.
+    fake.put("ani", "absol-mega.gif", b"A" * 107492, mtime=NEW)
+    fake.requests.clear()
+    _import(data_settings, source, fake, day="2026-12-01")
+    assert fake.file_gets() == ["/sprites/ani/absol-mega.gif"]
+    assert Mirror(mirror.root).state["ani/absol-mega.gif"]["orig_size"] == 107492
+
+
+def test_polished_copy_whose_original_size_disagrees_fails(data_settings, source, fake):
+    fake.put("ani", "absol-mega.gif", b"A" * 107492)
+    fake.polish = {"ani/absol-mega.gif": (b"A" * 90000, 95000)}
+    with pytest.raises(SourceImportError, match="original size 95000.*listing says 104.97 KiB"):
+        _import(data_settings, source, fake)
