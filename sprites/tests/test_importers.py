@@ -333,7 +333,26 @@ def test_imported_file_is_served(data_settings, source):
 
 # ── prune ────────────────────────────────────────────────────────────────────
 
+def _commits(settings, source) -> set[str]:
+    out = _git(settings.data_dir / "git" / source.name, "rev-list", "--all", "--reflog")
+    return set(out.split())
+
+
 def test_prune_keeps_current_and_previous(data_settings, source, upstream):
+    revs = [_import(data_settings, source, prune=False).info.revision]
+    for i in range(2):
+        upstream.write("sprites/pokemon/25.png", f"v{i}".encode())
+        upstream.commit()
+        revs.append(_import(data_settings, source, prune=False).info.revision)
+
+    store = RevisionStore(data_settings, source.name)
+    removed = store.prune()
+    assert {p.name for p in removed} == {revs[0], f"{revs[0]}.json"}
+    assert sorted(p.name for p in store.source_dir.iterdir()) == sorted(revs[1:])
+    assert store.prune() == []
+
+
+def test_import_prunes_old_revisions_and_clone_objects(data_settings, source, upstream):
     revs = [_import(data_settings, source).info.revision]
     for i in range(2):
         upstream.write("sprites/pokemon/25.png", f"v{i}".encode())
@@ -341,10 +360,32 @@ def test_prune_keeps_current_and_previous(data_settings, source, upstream):
         revs.append(_import(data_settings, source).info.revision)
 
     store = RevisionStore(data_settings, source.name)
-    removed = store.prune()
-    assert {p.name for p in removed} == {revs[0], f"{revs[0]}.json"}
     assert sorted(p.name for p in store.source_dir.iterdir()) == sorted(revs[1:])
-    assert store.prune() == []
+    assert not (store.manifest_dir / f"{revs[0]}.json").exists()
+    # The clone keeps only the commit that is checked out now.
+    assert {c[:REVISION_LEN] for c in _commits(data_settings, source)} == {revs[2]}
+
+
+def test_up_to_date_import_does_not_prune(data_settings, source, upstream):
+    _import(data_settings, source, prune=False)
+    for i in range(2):
+        upstream.write("sprites/pokemon/25.png", f"v{i}".encode())
+        upstream.commit()
+        _import(data_settings, source, prune=False)
+
+    store = RevisionStore(data_settings, source.name)
+    assert _import(data_settings, source).status == "up-to-date"
+    assert len(list(store.source_dir.iterdir())) == 3
+
+
+@pytest.mark.skipif(os.name == "nt", reason="flock lock is Linux-only (the container)")
+def test_prune_refuses_while_an_import_runs(data_settings, source):
+    from app.importers.git_import import _lock, prune_source
+
+    _import(data_settings, source)
+    with _lock(data_settings.data_dir / "imports" / f".{source.name}.lock"):
+        with pytest.raises(SourceImportError, match="already running"):
+            prune_source(data_settings, source.name, log=lambda _msg: None)
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────

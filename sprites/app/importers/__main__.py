@@ -6,6 +6,8 @@
     python -m app.importers status
     python -m app.importers prune [--dry-run]       # keep current + previous only
 
+A successful import that changes a source prunes it automatically.
+
 On the server: docker compose exec sprites python -m app.importers ...
 """
 
@@ -15,7 +17,7 @@ import argparse
 import sys
 
 from app.config import Settings
-from app.importers.git_import import SourceImportError, import_git_source, prune_clone
+from app.importers.git_import import SourceImportError, import_git_source, prune_source
 from app.importers.revisions import RevisionStore
 from app.importers.sources import load_sources
 
@@ -29,6 +31,8 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     p_import.add_argument("sources", nargs="*")
     p_import.add_argument("--all", action="store_true", help="every enabled source")
     p_import.add_argument("--force", action="store_true", help="rebuild even if up to date")
+    p_import.add_argument("--no-prune", action="store_true",
+                          help="keep older revisions and clone objects after importing")
 
     sub.add_parser("status", help="show each source's current and previous revision")
 
@@ -43,6 +47,9 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    def log(msg: str) -> None:
+        print(msg, flush=True)
+
     if args.command == "import":
         if args.all == bool(args.sources):
             parser.error("name one or more sources, or pass --all")
@@ -54,7 +61,7 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         for name in names:
             try:
                 import_git_source(settings, sources[name], force=args.force,
-                                  log=lambda msg: print(msg, flush=True))
+                                  prune=not args.no_prune, log=log)
             except SourceImportError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed.append(name)
@@ -77,15 +84,18 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         return 0
 
     if args.command == "prune":
-        verb = "would remove" if args.dry_run else "removed"
+        failed = []
         for name in sources:
-            store = RevisionStore(settings, name)
-            paths = store.prunable() if args.dry_run else store.prune()
-            for p in paths:
-                print(f"{name}: {verb} {p.relative_to(settings.data_dir)}")
-            if not args.dry_run:
-                prune_clone(settings, name)
-        return 0
+            if args.dry_run:
+                for p in RevisionStore(settings, name).prunable():
+                    print(f"{name}: would remove {p.relative_to(settings.data_dir).as_posix()}")
+                continue
+            try:
+                prune_source(settings, name, log=log)
+            except SourceImportError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                failed.append(name)
+        return 1 if failed else 0
 
     return 2  # unreachable: argparse requires a command
 

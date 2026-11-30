@@ -52,12 +52,16 @@ def import_git_source(
     source: GitSource,
     *,
     force: bool = False,
+    prune: bool = True,
     log: Callable[[str], None] = print,
 ) -> ImportResult:
+    """Import ``source``. After a successful import that changed something,
+    old revisions and the clone's stale objects are pruned (``prune=False``
+    keeps them)."""
     store = RevisionStore(settings, source.name)
     workdir = settings.data_dir / "git" / source.name
 
-    with _lock(settings.data_dir / "imports" / f".{source.name}.lock"):
+    with _lock(_lock_path(settings, source.name)):
         commit = resolve_commit(source)
         revision = commit[:REVISION_LEN]
         selection = selection_fingerprint(source)
@@ -84,7 +88,25 @@ def import_git_source(
         log(f"{source.name}: now at {revision} ({info.file_count} files, {info.bytes / 1e6:.1f} MB)")
         # A first import is all additions; listing them says nothing.
         log(diff.summary(sample=0 if current is None else 10))
+        if prune:
+            _prune(settings, store, source.name, log)
         return ImportResult(source.name, "imported", info, diff)
+
+
+def prune_source(settings: Settings, name: str, *, log: Callable[[str], None] = print) -> list[Path]:
+    """Delete revisions other than current and previous, and drop objects of
+    older commits from the source's clone. Waits for no one: fails if an
+    import of the source is running."""
+    with _lock(_lock_path(settings, name)):
+        return _prune(settings, RevisionStore(settings, name), name, log)
+
+
+def _prune(settings: Settings, store: RevisionStore, name: str, log: Callable[[str], None]) -> list[Path]:
+    removed = store.prune()
+    for p in removed:
+        log(f"{name}: removed {p.relative_to(settings.data_dir).as_posix()}")
+    prune_clone(settings, name)
+    return removed
 
 
 def resolve_commit(source: GitSource) -> str:
@@ -141,6 +163,10 @@ def selected_files(source: GitSource, workdir: Path) -> list[str]:
         if entry.startswith("H ") and source.selects(entry[2:]):
             paths.append(entry[2:])
     return paths
+
+
+def _lock_path(settings: Settings, name: str) -> Path:
+    return settings.data_dir / "imports" / f".{name}.lock"
 
 
 def _is_clone_of(workdir: Path, repo: str) -> bool:

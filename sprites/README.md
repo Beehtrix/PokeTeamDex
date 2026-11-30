@@ -44,6 +44,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 python -m app.importers import --all            # or: import pokeapi koenig
 python -m app.importers import pokeapi --force  # rebuild even if up to date
 python -m app.importers status
+python -m app.importers import --all --no-prune # keep old revisions this time
 python -m app.importers prune [--dry-run]       # keep current + previous revision only
 ```
 
@@ -61,6 +62,7 @@ How an import works:
 - **Fetch:** `git fetch --depth 1 --filter=blob:none` plus non-cone sparse checkout, so no history and no files outside the selected folders are downloaded.
 - **Publish:** files are copied into `files/<source>/.staging-<revision>/`, then renamed to the final name when complete. Files unchanged since the current revision are hard-linked to it instead of copied.
 - **Report:** the old current revision becomes previous, and the import prints added/removed/changed counts with sample paths.
+- **Prune:** after an import that changed something, revisions other than current and previous are deleted, and `git gc` drops the old commits' objects from the clone. `prune` runs the same cleanup by hand; it refuses while an import of the source is running.
 - **Failure:** a failed import leaves the current revision untouched. Only one import per source runs at a time (`flock`).
 
 Folder rules: each rule is a repo-relative folder (ending in `/`) or file, and the longest matching rule decides. That lets an excluded folder keep a re-included subfolder.

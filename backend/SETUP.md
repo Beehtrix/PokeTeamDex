@@ -311,14 +311,22 @@ them by hand when you want upstream changes.
 cd ~/docker/services/poketeamdex
 docker compose exec sprites python -m app.importers import --all   # all git sources (#354)
 docker compose exec sprites python -m app.importers status          # revision + file count per source
-docker compose exec sprites python -m app.importers prune           # delete revisions older than the previous one
+docker compose exec sprites python -m app.importers prune           # by hand; imports already do it (below)
 ```
 
 The first `--all` downloads about 5.5 GB, almost all of it from PokeAPI. After that, a source with
 no upstream change is skipped in about a second, and a changed one downloads only the files that
 changed. Expect roughly 3× the imported size on disk: the published files, the git clone they
-come from, and a mostly hard-linked previous revision. Folder choices and pins can be changed
-without a rebuild in `<SPRITES_DATA_DIR>/sources.toml` (see `sprites/README.md`).
+come from, and a mostly hard-linked previous revision.
+
+Cleanup is automatic: after an import that changes a source, the importer deletes revisions older
+than the previous one and drops the old commits' images from that source's git clone (`git gc`).
+`prune` does the same by hand, for every source. The git clone itself is never deleted: it's what
+makes the next update download only changed files. Deleting `<SPRITES_DATA_DIR>/git/<source>` is
+safe (nothing serves from it); the next upstream change re-clones it.
+
+Folder choices and pins can be changed without a rebuild in `<SPRITES_DATA_DIR>/sources.toml`
+(see `sprites/README.md`).
 
 ---
 
