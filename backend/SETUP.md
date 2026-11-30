@@ -310,6 +310,7 @@ them by hand when you want upstream changes.
 ```bash
 cd ~/docker/services/poketeamdex
 docker compose exec sprites python -m app.importers import --all   # git sources (#354) + Showdown (#355)
+                                                                    # + PokéAPI names, then rebuilds the index (#356)
 docker compose exec sprites python -m app.importers import showdown # one source
 docker compose exec sprites python -m app.importers status          # revision + file count per source
 docker compose exec sprites python -m app.importers prune           # by hand; imports already do it (below)
@@ -337,6 +338,25 @@ everything again.
 
 Folder choices and pins can be changed without a rebuild in `<SPRITES_DATA_DIR>/sources.toml`
 (see `sprites/README.md`).
+
+### Sprite index
+
+After any import that changed something, the importer rebuilds
+`<SPRITES_DATA_DIR>/index.sqlite`: every image mapped to its PokéAPI Pokémon/form name (#356). It
+needs the `pokeapi-data` source (PokéAPI's name tables, ~170 KB), which `import --all` includes;
+until that's imported, imports print a warning and skip the index.
+
+```bash
+docker compose exec sprites python -m app.index unmatched   # files no name was found for (should be 0)
+docker compose exec sprites python -m app.index coverage    # species missing an icon/front/HOME/artwork
+docker compose exec sprites python -m app.index show garchomp-mega-z
+docker compose exec sprites python -m app.index build       # rebuild by hand
+```
+
+If `unmatched` lists files after an upstream update (a new form, a renamed file, a new CAP
+Pokémon), add the spelling to the alias or known-extra tables in `sprites/app/index/matchers.py`.
+The index is backed up with the rest of `SPRITES_DATA_DIR`; it can always be rebuilt from the
+imported files, except for hand-made matches (`manual_key`, from the admin UI later).
 
 ---
 

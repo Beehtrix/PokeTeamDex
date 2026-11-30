@@ -396,7 +396,7 @@ def test_cli_import_all_status_and_prune(data_settings, upstream, capsys):
     (data_settings.data_dir / "sources.toml").write_text(
         f'[pokeapi]\nrepo = "{upstream.url}"\nref = "main"\n'
         '[pokesprite]\nenabled = false\n[bamq]\nenabled = false\n[koenig]\nenabled = false\n'
-        '[showdown]\nenabled = false\n',
+        '[showdown]\nenabled = false\n[pokeapi-data]\nenabled = false\n',
         encoding="utf-8",
     )
     assert main(["import", "--all"], settings=data_settings) == 0
