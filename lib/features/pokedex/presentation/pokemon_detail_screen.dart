@@ -32,6 +32,7 @@ import 'package:poke_team_dex/shared/utils/snack_bar.dart';
 import 'package:poke_team_dex/shared/widgets/async_value_states.dart';
 import 'package:poke_team_dex/shared/widgets/connectivity_status_button.dart';
 import 'package:poke_team_dex/shared/widgets/favorite_button.dart';
+import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/shared/widgets/pokemon_sprite.dart';
 import 'package:poke_team_dex/shared/widgets/settings_button.dart';
 import 'package:poke_team_dex/shared/widgets/stat_bar.dart';
@@ -3094,10 +3095,10 @@ class _CosmeticFormChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (spriteUrl != null)
-              CachedNetworkImage(
-                imageUrl: spriteUrl,
+              FallbackNetworkImage(
+                urls: [spriteUrl],
                 width: 28, height: 28,
-                placeholder: (_, _) => const SizedBox(
+                placeholder: (_) => const SizedBox(
                   width: 28, height: 28,
                   child: Center(
                     child: SizedBox(
@@ -3109,7 +3110,7 @@ class _CosmeticFormChip extends StatelessWidget {
                     ),
                   ),
                 ),
-                errorWidget: (_, _, _) =>
+                errorWidget: (_) =>
                     const Icon(Icons.catching_pokemon, color: Colors.white54, size: 20),
               )
             else
@@ -3216,11 +3217,11 @@ class _CosmeticFormPickerSheet extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (spriteUrl != null)
-                        CachedNetworkImage(
-                          imageUrl: spriteUrl,
+                        FallbackNetworkImage(
+                          urls: [spriteUrl],
                           height: 52, width: 52,
-                          placeholder: (_, _) => const SizedBox(height: 52, width: 52),
-                          errorWidget: (_, _, _) => const SizedBox(
+                          placeholder: (_) => const SizedBox(height: 52, width: 52),
+                          errorWidget: (_) => const SizedBox(
                             height: 52, width: 52,
                             child: Icon(Icons.catching_pokemon, color: Colors.grey),
                           ),
@@ -3283,18 +3284,18 @@ class _CosmeticFormPickerSheet extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CachedNetworkImage(
-              imageUrl: spriteUrl,
+            FallbackNetworkImage(
+              urls: [spriteUrl],
               height: 52, width: 52,
               fit: BoxFit.contain,
-              placeholder: (_, _) => const SizedBox(
+              placeholder: (_) => const SizedBox(
                 height: 52, width: 52,
                 child: Center(child: SizedBox(
                   width: 20, height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )),
               ),
-              errorWidget: (_, _, _) => const SizedBox(height: 52, width: 52,
+              errorWidget: (_) => const SizedBox(height: 52, width: 52,
                   child: Icon(Icons.catching_pokemon, color: Colors.grey)),
             ),
             const SizedBox(height: 4),
@@ -3330,33 +3331,19 @@ class _CosmeticFormHeaderSprite extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sprite = fallbackSpriteUrl;
-    if (homeUrl == null) {
-      return sprite != null
-          ? CachedNetworkImage(
-              imageUrl: sprite,
-              width: size, height: size, fit: BoxFit.contain,
-              placeholder: (_, _) => SizedBox(width: size, height: size),
-              errorWidget: (_, _, _) => SizedBox(width: size, height: size,
-                  child: Icon(Icons.catching_pokemon, color: Colors.white54)),
-            )
-          : SizedBox(width: size, height: size,
-              child: Icon(Icons.catching_pokemon, color: Colors.white54, size: size * 0.5));
+    // HOME artwork, then the pixel sprite; each self-hosted URL is followed
+    // by its upstream copy (#358).
+    final urls = [?homeUrl, ?fallbackSpriteUrl];
+    if (urls.isEmpty) {
+      return SizedBox(width: size, height: size,
+          child: Icon(Icons.catching_pokemon, color: Colors.white54, size: size * 0.5));
     }
-    return CachedNetworkImage(
-      imageUrl: homeUrl!,
+    return FallbackNetworkImage(
+      urls: urls,
       width: size, height: size, fit: BoxFit.contain,
-      placeholder: (_, _) => SizedBox(width: size, height: size),
-      errorWidget: (_, _, _) => sprite != null
-          ? CachedNetworkImage(
-              imageUrl: sprite,
-              width: size, height: size, fit: BoxFit.contain,
-              placeholder: (_, _) => SizedBox(width: size, height: size),
-              errorWidget: (_, _, _) => SizedBox(width: size, height: size,
-                  child: Icon(Icons.catching_pokemon, color: Colors.white54)),
-            )
-          : SizedBox(width: size, height: size,
-              child: Icon(Icons.catching_pokemon, color: Colors.white54, size: size * 0.5)),
+      placeholder: (_) => SizedBox(width: size, height: size),
+      errorWidget: (_) => SizedBox(width: size, height: size,
+          child: Icon(Icons.catching_pokemon, color: Colors.white54)),
     );
   }
 }

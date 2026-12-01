@@ -50,6 +50,7 @@ backend/
 │   │   └── catalog.py    # MoveEntry, ItemEntry, AbilityEntry + their paginated list responses
 │   ├── services/
 │   │   ├── pokemon_resolver.py  # PokemonResolverService — PS data loader + aggregation logic
+│   │   ├── sprite_service.py    # SpriteServiceClient — sprite URLs from the sprite service (#358)
 │   │   ├── catalog_service.py   # CatalogService — moves/items/abilities PokéAPI+PS consolidation
 │   │   └── learnset_service.py  # LearnsetService — in-memory per-gen learnset index from shared/ps_data/
 │   ├── static/           # Stale pre-migration snapshot — PS data now lives in shared/ps_data/ (project root); nothing reads this directory anymore
@@ -106,6 +107,8 @@ open http://localhost:8000/docs
 | `ALGORITHM` | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `43200` = 30 days |
 | `PUBLIC_BASE_URL` | Public scheme + host, e.g. `https://poketeamdex.duckdns.org`. Prefix of the `/pokemon` navigation URLs (`moves_url`, `resolved_url`, …); set it behind a TLS-terminating proxy, or they come out as `http://`. Empty = taken from the request (local dev). |
+| `SPRITE_SERVICE_URL` | The sprite service (#358), e.g. `http://sprites:8010` (both compose files set this). When set, `/resolved`, `/varieties` and `/forms` take every `sprite_urls` set (and forms' `front_sprite_url`) from it, per response. Empty or unreachable = the URLs built here (upstream GitHub/Showdown). |
+| `SPRITE_SERVICE_TIMEOUT` | Seconds to wait for the sprite service per request (default 2). After a failure it's skipped for 30 s. |
 
 ## Migrations
 
@@ -139,7 +142,7 @@ Aggregates PokéAPI + Showdown event learnsets + Smogon competitive data for one
 - `gen` — generation to resolve for (1–9). When omitted, types/base stats use gen 9 accuracy and `game_front` uses the plain PokéAPI front sprite instead of a versioned game directory.
 - `includes` — comma-separated list of fields to expand inline: `varieties`, `forms`, `smogon`. Omitted by default to keep the response slim and avoid extra API calls; use the dedicated sub-endpoints below instead, or pass `includes` when you need everything in one round trip.
 
-Results are cached in `pokemon_resolved` (PostgreSQL, 7-day TTL). `sprite_urls.icon` is a pinned PokeSprite (Gen 1–8) / bamq (Gen 9) box icon from `shared/pokesprite_icons.json` (loaded by `load_ps_data()`, #332), falling back to the PokéAPI icon folders for names the map doesn't cover. `icon_shiny` / `icon_female` / `icon_female_shiny` come from the same map's `shiny/` and `female/` icons (#334); `icon_shiny` falls back to `game_front_shiny`, and `icon_female` uses PokéAPI's female icon only for names the map lacks. After changing the icon map or icon logic (including bumping a pinned icon SHA — see [scripts/README.md](../scripts/README.md#updating-a-pinned-sha)), flush cached rows: `DELETE /admin/cache/pokemon?all=true`. `smogon_analyses` is `null` while the background Smogon preload is in progress (~15 s after cold start) or when the Pokémon has no data in any loaded competitive format.
+Results are cached in `pokemon_resolved` (PostgreSQL, 7-day TTL). **Sprite service (#358):** with `SPRITE_SERVICE_URL` set, every response's `sprite_urls` (the Pokémon's, its varieties' and its forms') and forms' `front_sprite_url` are replaced by the sprite service's choices for the request's gen, in one `POST /v1/resolve` per response. The cache holds the URLs built here, never the sprite service's, so a preference change or an import shows up on the next request, and when the service is down (or answers 503) responses carry the built URLs, as before: the service is skipped for 30 s after a failure, which is logged once (and its recovery). A field the service leaves empty (no such file) stays empty. The rest of this paragraph describes the built URLs. `sprite_urls.icon` is a pinned PokeSprite (Gen 1–8) / bamq (Gen 9) box icon from `shared/pokesprite_icons.json` (loaded by `load_ps_data()`, #332), falling back to the PokéAPI icon folders for names the map doesn't cover. `icon_shiny` / `icon_female` / `icon_female_shiny` come from the same map's `shiny/` and `female/` icons (#334); `icon_shiny` falls back to `game_front_shiny`, and `icon_female` uses PokéAPI's female icon only for names the map lacks. After changing the icon map or icon logic (including bumping a pinned icon SHA — see [scripts/README.md](../scripts/README.md#updating-a-pinned-sha)), flush cached rows: `DELETE /admin/cache/pokemon?all=true`. `smogon_analyses` is `null` while the background Smogon preload is in progress (~15 s after cold start) or when the Pokémon has no data in any loaded competitive format.
 
 No authentication required.
 

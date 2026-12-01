@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:flutter/painting.dart' show BoxFit;
+import 'package:flutter/painting.dart' show BoxFit, applyBoxFit;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart';
@@ -64,6 +64,43 @@ void main() {
       );
     });
 
+    test('self-hosted copies classify like their sources (#358)', () {
+      const host = 'https://sprites.example.test/files';
+      expect(
+        iconSourceOf('$host/pokesprite/c5aaa610ff2a/pokemon-gen8/regular/pikachu.png'),
+        IconSource.boxIcon,
+      );
+      expect(
+        iconSourceOf('$host/bamq/c1958e7260a4/pokemon/regular/sprigatito.png'),
+        IconSource.boxIcon,
+      );
+      expect(
+        iconSourceOf(
+          '$host/pokeapi/97d1af6e69e0/sprites/pokemon/versions/generation-viii/sword-shield/icons/445.png',
+        ),
+        IconSource.swshIcon,
+      );
+      expect(
+        iconSourceOf('$host/pokeapi/97d1af6e69e0/sprites/pokemon/other/home/445.png'),
+        IconSource.other,
+      );
+    });
+
+    test('koenig menu icons, self-hosted or upstream (#358)', () {
+      expect(
+        iconSourceOf(
+          'https://sprites.example.test/files/koenig/8ab6ff333757/apps/pokemon-sprite/sprites/Garchomp-Megaz.png',
+        ),
+        IconSource.koenigIcon,
+      );
+      expect(
+        iconSourceOf(
+          'https://raw.githubusercontent.com/koenigderluegner/pokemon-sprites/8ab6ff333757/apps/pokemon-sprite/sprites/Garchomp-Megaz.png',
+        ),
+        IconSource.koenigIcon,
+      );
+    });
+
     test('front sprites, Scarlet/Violet and gen VII icons are "other"', () {
       for (final path in [
         'sprites/pokemon/10278.png',
@@ -98,6 +135,23 @@ void main() {
         kFallbackIconFill,
       ).destinationSize(const Size(60, 70), slot, BoxFit.contain);
       expect(d.height, closeTo(25, 0.01));
+    });
+
+    test('koenig icon: its top 12 rows dropped, drawn exactly like a box icon (#358)', () {
+      const layout = IconLayout.cropTop(kKoenigTopPadding);
+      expect(layout.trims, isFalse);
+      final src = layout.sourceRect(68, 68);
+      expect(src, const Rect.fromLTRB(0, 12, 68, 68));
+      expect(src.size, kBoxIconCanvas);
+      // Same destination as a 68×56 box icon fitted to the slot.
+      expect(
+        layout.destinationSize(src.size, slot, BoxFit.contain),
+        applyBoxFit(BoxFit.contain, kBoxIconCanvas, slot).destination,
+      );
+      // An image too small to crop is drawn whole.
+      expect(layout.sourceRect(10, 8), const Rect.fromLTWH(0, 0, 10, 8));
+      expect(layout, const IconLayout.cropTop(kKoenigTopPadding));
+      expect(layout == const IconLayout.trim(1), isFalse);
     });
 
     test('Sword/Shield icon: same pixel scale as a 68×56 box icon', () {

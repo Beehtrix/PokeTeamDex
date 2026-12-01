@@ -44,6 +44,7 @@ dependencies:
   hive_flutter: ^1.1.0
   change_case: ^2.2.0
   cached_network_image: ^3.4.1
+  cached_network_image_platform_interface: ^4.1.1
   drift: ^2.33.0
   drift_flutter: ^0.3.0
   connectivity_plus: ^7.1.1

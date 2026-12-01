@@ -475,7 +475,37 @@ import that changed files. It uses `NOTIFY_UPDATE_SECRET` from the same `.env` a
 API at `http://api:8000`; when the sprite service runs in another compose project, set
 `SPRITES_BACKEND_URL` (and `SPRITES_BACKEND_ADMIN_SECRET` if that `.env` lacks
 `NOTIFY_UPDATE_SECRET`). Each response's `cache_flush` says how it went; a failed flush never
-undoes the change, and the cache expires within 7 days anyway.
+undoes the change, and the cache expires within 7 days anyway. Since #358 the API asks the
+sprite service on every response instead of caching its URLs (next section), so sprite changes
+show on the next request whether or not the flush ran.
+
+### API uses the sprite service
+
+With `SPRITE_SERVICE_URL` set, `/pokemon/{id}/resolved`, `/varieties` and `/forms` take their
+sprite URLs from the sprite service (#358): one `POST /v1/resolve` per response for the Pokémon,
+its varieties and its forms, with the request's gen. The cached `/resolved` data keeps the
+upstream URLs the API builds itself and the sprite URLs are swapped in per response, so:
+
+- preference changes and imports show up on the next request (no cache flush needed);
+- if the sprite service is stopped, unreachable or has no index yet (503), responses carry the
+  upstream URLs (GitHub / Showdown) as before #358. The API logs one warning, skips the service
+  for 30 seconds, then tries again; when it answers, it logs that it's back. Each try waits at
+  most `SPRITE_SERVICE_TIMEOUT` seconds (default 2).
+
+`docker-compose.prod.yml` sets `SPRITE_SERVICE_URL=http://sprites:8010` (the same compose file).
+In another layout, set it in the API's `.env` to `http://<sprites service name>:8010` on the
+shared network (above). Set it to an empty value (`SPRITE_SERVICE_URL=`) to turn it off.
+Rolling it out needs no cache flush: cached rows hold upstream URLs either way. Check:
+
+```bash
+docker compose logs api | grep -i "sprite service"     # nothing, or "unavailable" / "is back"
+curl -s "https://poketeamdex.duckdns.org/pokemon/25/resolved" | grep -o '"home":"[^"]*"'
+# → "home":"https://sprites.poketeamdex.duckdns.org/files/pokeapi/…/other/home/25.png"
+```
+
+The app also keeps working when the sprite service is down while it holds self-hosted URLs from
+earlier responses: its image widgets fall back to the same file upstream (see
+`lib/services/README.md`).
 
 ---
 

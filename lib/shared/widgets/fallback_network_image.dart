@@ -2,7 +2,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
+    show ImageRenderMethodForWeb;
 import 'package:flutter/material.dart';
+import 'package:poke_team_dex/services/pokemon_resolved/self_hosted_sprites.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
     show IconSource, iconSourceOf;
 
@@ -28,10 +31,28 @@ enum IconScale {
 /// icons (same art, 68×68 canvas) at the pixel scale this canvas would get.
 const Size kBoxIconCanvas = Size(68, 56);
 
+/// Rows of padding above a koenig menu icon's 68×56 box-icon area (#358).
+const int kKoenigTopPadding = 12;
+
 /// Fraction of the box a non-box-icon fallback is fitted to under
 /// [IconScale.relative]. PokeSprite's Mega icons fill about 0.45–0.6 of the
 /// canvas width and 0.45–0.5 of its height (measured, #333).
 const double kFallbackIconFill = 0.5;
+
+/// How the web build loads [url] (ignored on other platforms).
+///
+/// [CachedNetworkImage]'s default, [ImageRenderMethodForWeb.HtmlImage], decodes
+/// through an `<img>` element into a single frame: an animated GIF (gen 2
+/// Crystal, gen 5 Black/White front sprites) shows whichever frame the
+/// element was on, as a still. GIFs are fetched as bytes instead, which the
+/// engine decodes frame by frame. That fetch needs CORS; every GIF host the
+/// app uses (the sprite service, raw.githubusercontent.com, Showdown) sends
+/// it. Other images keep the `<img>` loader, which works without CORS.
+@visibleForTesting
+ImageRenderMethodForWeb webRenderMethodFor(String url) =>
+    (Uri.tryParse(url)?.path.toLowerCase().endsWith('.gif') ?? false)
+        ? ImageRenderMethodForWeb.HttpGet
+        : ImageRenderMethodForWeb.HtmlImage;
 
 /// A [CachedNetworkImage] that walks an ordered list of [urls], moving to the
 /// next one whenever the current one fails to load (404, decode error, …).
@@ -41,6 +62,10 @@ const double kFallbackIconFill = 0.5;
 /// (see `iconUrlCandidates` in `sprite_url_builder.dart`), so callers pass
 /// the icon candidates followed by any sprite fallbacks. [scale] controls how
 /// icons from mixed sources are sized; see [IconScale].
+///
+/// Every self-hosted sprite URL (#358) is followed by its upstream copy
+/// ([withUpstreamFallbacks]), so images keep loading when the sprite service
+/// is down; a failed self-hosted URL is reported to [SpriteHostHealth].
 class FallbackNetworkImage extends StatelessWidget {
   final List<String> urls;
   final double? width;
@@ -69,7 +94,7 @@ class FallbackNetworkImage extends StatelessWidget {
   Widget build(BuildContext context) => _build(context, _dedupe(urls), 0);
 
   static List<String> _dedupe(List<String> urls) =>
-      urls.where((u) => u.isNotEmpty).toSet().toList();
+      withUpstreamFallbacks(urls).toSet().toList();
 
   Widget _build(BuildContext context, List<String> list, int i) {
     if (i >= list.length) return errorWidget(context);
@@ -80,6 +105,7 @@ class FallbackNetworkImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
+      imageRenderMethodForWeb: webRenderMethodFor(url),
       // Custom layouts crop and/or upscale, so decode at native size — a
       // decode-time downscale would blur the pixel art first.
       memCacheWidth: layout == null ? memCacheWidth : null,
@@ -95,7 +121,10 @@ class FallbackNetworkImage extends StatelessWidget {
               layout: layout,
             ),
       placeholder: placeholder == null ? null : (ctx, _) => placeholder!(ctx),
-      errorWidget: (ctx, _, _) => _build(ctx, list, i + 1),
+      errorWidget: (ctx, _, _) {
+        SpriteHostHealth.reportFailure(url);
+        return _build(ctx, list, i + 1);
+      },
     );
   }
 
@@ -106,6 +135,7 @@ class FallbackNetworkImage extends StatelessWidget {
     IconScale.relative => switch (iconSourceOf(url)) {
       IconSource.boxIcon => null,
       IconSource.swshIcon => const IconLayout.pixelScale(kBoxIconCanvas),
+      IconSource.koenigIcon => const IconLayout.cropTop(kKoenigTopPadding),
       IconSource.other => const IconLayout.trim(kFallbackIconFill),
     },
   };
@@ -121,10 +151,21 @@ class IconLayout {
   /// size would get when fitted to the box.
   final Size? pixelRef;
 
-  const IconLayout.trim(this.fill) : pixelRef = null;
-  const IconLayout.pixelScale(Size ref) : fill = 1, pixelRef = ref;
+  /// When > 0, drop this many rows from the top (no opaque-pixel crop) and
+  /// fit the rest to the box: a koenig icon becomes a 68×56 box icon.
+  final int cropTop;
 
-  bool get trims => pixelRef == null;
+  const IconLayout.trim(this.fill) : pixelRef = null, cropTop = 0;
+  const IconLayout.pixelScale(Size ref) : fill = 1, pixelRef = ref, cropTop = 0;
+  const IconLayout.cropTop(this.cropTop) : fill = 1, pixelRef = null;
+
+  bool get trims => pixelRef == null && cropTop == 0;
+
+  /// The part of a [width]×[height] image to draw, before any opaque-pixel
+  /// crop: everything, or everything below [cropTop].
+  Rect sourceRect(int width, int height) => cropTop > 0 && height > cropTop
+      ? Rect.fromLTRB(0, cropTop.toDouble(), width.toDouble(), height.toDouble())
+      : Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
 
   /// Size to draw a [src]-sized image (already cropped if [trims]) in [box].
   Size destinationSize(Size src, Size box, BoxFit fit) {
@@ -138,10 +179,13 @@ class IconLayout {
 
   @override
   bool operator ==(Object other) =>
-      other is IconLayout && other.fill == fill && other.pixelRef == pixelRef;
+      other is IconLayout &&
+      other.fill == fill &&
+      other.pixelRef == pixelRef &&
+      other.cropTop == cropTop;
 
   @override
-  int get hashCode => Object.hash(fill, pixelRef);
+  int get hashCode => Object.hash(fill, pixelRef, cropTop);
 }
 
 /// Paints [provider] per [layout] — cropped to its opaque bounding box when
@@ -213,12 +257,7 @@ class _TrimmedImageState extends State<_TrimmedImage> {
     _info?.dispose();
     _info = info;
     final image = info.image;
-    final full = Rect.fromLTWH(
-      0,
-      0,
-      image.width.toDouble(),
-      image.height.toDouble(),
-    );
+    final full = widget.layout.sourceRect(image.width, image.height);
     Rect? src = full;
     if (widget.layout.trims) {
       if (_TrimmedImage._bounds.containsKey(widget.cacheKey)) {

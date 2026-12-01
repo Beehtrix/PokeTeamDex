@@ -1,10 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:change_case/change_case.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
 import 'package:poke_team_dex/services/pokeapi/models/pokemon_entry.dart';
+import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/shared/widgets/type_badge.dart';
 
 class PokemonDetailPlaceholderScreen extends ConsumerWidget {
@@ -32,13 +32,11 @@ class PokemonDetailPlaceholderScreen extends ConsumerWidget {
                 width: 350,
                 height: 350,
                 child: url != null
-                    ? CachedNetworkImage(
+                    ? FallbackNetworkImage(
                         fit: BoxFit.contain,
-                        imageUrl: url,
-                        placeholder: (context, url) =>
-                            const Icon(Icons.catching_pokemon),
-                        errorWidget: (context, url, error) =>
-                            const Icon(Icons.error),
+                        urls: [url],
+                        placeholder: (_) => const Icon(Icons.catching_pokemon),
+                        errorWidget: (_) => const Icon(Icons.error),
                       )
                     : Icon(Icons.catching_pokemon),
               ),
