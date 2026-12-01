@@ -8,7 +8,9 @@
     python -m app.importers status
     python -m app.importers prune [--dry-run]       # keep current + previous only
 
-A successful import that changes a source prunes it automatically.
+A successful import that changes a source prunes it automatically, and the
+sprite index (#356) is rebuilt after any import that changed something
+(--no-index skips that; python -m app.index build runs it on its own).
 
 On the server: docker compose exec sprites python -m app.importers ...
 """
@@ -23,6 +25,7 @@ from app.importers import git_import, showdown_import
 from app.importers.common import SourceImportError
 from app.importers.revisions import RevisionStore
 from app.importers.sources import GitSource, ShowdownSource, load_sources
+from app.index.build import build_index
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
@@ -36,6 +39,8 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     p_import.add_argument("--force", action="store_true", help="rebuild even if up to date")
     p_import.add_argument("--no-prune", action="store_true",
                           help="keep older revisions and clone objects after importing")
+    p_import.add_argument("--no-index", action="store_true",
+                          help="don't rebuild the sprite index afterwards")
 
     sub.add_parser("status", help="show each source's current and previous revision")
 
@@ -61,15 +66,24 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             parser.error(f"unknown source(s): {', '.join(unknown)} (known: {', '.join(sources)})")
         names = [n for n, s in sources.items() if s.enabled] if args.all else args.sources
         failed = []
+        changed = False
         for name in names:
             source = sources[name]
             importer = (showdown_import.import_showdown if isinstance(source, ShowdownSource)
                         else git_import.import_git_source)
             try:
-                importer(settings, source, force=args.force, prune=not args.no_prune, log=log)
+                result = importer(settings, source, force=args.force, prune=not args.no_prune, log=log)
+                changed |= result.status == "imported"
             except SourceImportError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 failed.append(name)
+        if changed and not args.no_index:
+            # The imports themselves succeeded, so an index problem (e.g. the
+            # PokéAPI names aren't imported yet) is a warning, not a failure.
+            try:
+                build_index(settings, log=log)
+            except SourceImportError as exc:
+                print(f"warning: {exc}", file=sys.stderr)
         if failed:
             print(f"failed: {', '.join(failed)} (their current revisions are unchanged)", file=sys.stderr)
             return 1

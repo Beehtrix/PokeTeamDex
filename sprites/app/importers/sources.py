@@ -185,8 +185,20 @@ DEFAULT_SOURCES: dict[str, Source] = {
             name="koenig",
             repo="https://github.com/koenigderluegner/pokemon-sprites.git",
             ref="main",
-            include=("apps/pokemon-sprite/sprites/",),
+            # data.json: species number, style and category of every icon,
+            # read by the index (#356).
+            include=("apps/pokemon-sprite/sprites/", "apps/pokemon-sprite/data.json"),
             description="koenigderluegner/pokemon-sprites: menu icons incl. Legends Z-A Megas",
+        ),
+        GitSource(
+            # Not images: PokéAPI's own Pokémon, form and species tables, the
+            # names every indexed file is matched to (#356). ~170 KB.
+            name="pokeapi-data",
+            repo="https://github.com/PokeAPI/pokeapi.git",
+            ref="master",
+            include=tuple(f"data/v2/csv/{f}" for f in
+                          ("pokemon_species.csv", "pokemon.csv", "pokemon_forms.csv")),
+            description="PokeAPI/pokeapi: Pokémon/form/species names (CSV) for the index",
         ),
         ShowdownSource(
             name="showdown",

@@ -2,7 +2,7 @@
 
 Self-hosted Pokémon sprites and artwork for PokeTeamDex (#244). Design and task list: [`docs/investigation/244-backend-sprite-url-consolidation.md`](../docs/investigation/244-backend-sprite-url-consolidation.md).
 
-Status: serves files (#353) and imports the git sources (#354) and Pokémon Showdown (#355). The index (#356), the lookup API and preferences (#357), and the admin UI (#359) come later.
+Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), and indexes every image by PokéAPI name (#356). The lookup API and preferences (#357) and the admin UI (#359) come later.
 
 ---
 
@@ -18,7 +18,14 @@ Status: serves files (#353) and imports the git sources (#354) and Pokémon Show
 | `app/importers/revisions.py` | Revision folders, manifests, diffs, hard-linking, prune (shared by all importers) |
 | `app/importers/common.py` | Import errors and results, the per-source lock, revision pruning |
 | `app/importers/__main__.py` | CLI: `import`, `status`, `prune` |
-| `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing |
+| `app/index/names.py` | PokéAPI's Pokémon, form and species names, loaded from the `pokeapi-data` CSVs |
+| `app/index/resolve.py` | `Resolver`: a source's own name (`mrmime`, `garchomp-megaz`, `indeedee-f`) → PokéAPI keys |
+| `app/index/matchers.py` | One matcher per source: folder layout → kind/gen/game/style/shiny/female, file name → keys; alias and known-extra tables |
+| `app/index/imagesize.py` | Width/height from PNG, GIF, WebP and SVG headers |
+| `app/index/db.py` | SQLite schema of `index.sqlite` |
+| `app/index/build.py` | Index build, coverage and unmatched queries |
+| `app/index/__main__.py` | CLI: `build`, `unmatched`, `coverage`, `show` |
+| `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing and a trimmed copy of PokéAPI's CSVs |
 | `Dockerfile` | Image `ghcr.io/kwasiasante/poketeamdex-sprites`; build context is the repo root |
 
 ## Endpoints
@@ -39,6 +46,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 | `imports/<source>/<revision>.json` | Manifest: path → sha256, size (used for diffs and hard-linking) |
 | `git/<source>/` | The source's sparse clone, kept so later imports download only changes |
 | `mirror/showdown/` | Showdown files as last downloaded, plus `.mirror-state.json` (listed size and date, ETag, Last-Modified per file). Makes imports incremental and resumable. |
+| `index.sqlite` | The index (below), rebuilt after imports; WAL mode |
 | `sources.toml` | Optional overrides (below) |
 
 ## Importers
@@ -49,6 +57,7 @@ python -m app.importers import pokeapi --force  # rebuild even if up to date
                                                 # (showdown: also accepts a folder that shrank >10%)
 python -m app.importers status
 python -m app.importers import --all --no-prune # keep old revisions this time
+python -m app.importers import showdown --no-index  # don't rebuild the index afterwards
 python -m app.importers prune [--dry-run]       # keep current + previous revision only
 ```
 
@@ -57,7 +66,8 @@ python -m app.importers prune [--dry-run]       # keep current + previous revisi
 | `pokeapi` | PokeAPI/sprites | `master` | `sprites/pokemon/` minus unused 3D renders (Let's Go; Gen 8 BDSP/Legends Arceus/Sword-Shield; Gen 9 Champions/Legends Z-A; their `icons/` are kept) and `other/showdown/` (#355 mirrors Showdown itself). No `back/` folders anywhere (unused). About 5.4 GB, 52k files. |
 | `pokesprite` | msikma/pokesprite | `c5aaa61` (pinned) | `pokemon-gen7x/`, `pokemon-gen8/` |
 | `bamq` | bamq/pokemon-sprites | `c1958e7` (pinned) | `pokemon/` |
-| `koenig` | koenigderluegner/pokemon-sprites | `main` | `apps/pokemon-sprite/sprites/` (26,576 icons) |
+| `koenig` | koenigderluegner/pokemon-sprites | `main` | `apps/pokemon-sprite/sprites/` (26,576 icons) and `apps/pokemon-sprite/data.json` (species number and category per icon, read by the index) |
+| `pokeapi-data` | PokeAPI/pokeapi | `master` | `data/v2/csv/pokemon_species.csv`, `pokemon.csv`, `pokemon_forms.csv` (~170 KB, no images): the names the index matches files to |
 
 The two pins match `scripts/build_icon_map.py`, so self-hosted icons match `shared/pokesprite_icons.json`.
 
@@ -104,6 +114,37 @@ user_agent = "PokeTeamDex-sprite-mirror/1.0 (contact: you@example.com)"
 ```
 
 Git source keys: `ref`, `repo`, `enabled`, `include` / `exclude` (replace the defaults), `include_extra` / `exclude_extra` (add to them), `exclude_names`. Showdown keys: `base_url`, `enabled`, `folders` (replaces the default list), `folders_extra` (adds to it), `request_interval`, `user_agent`. Unknown sources or keys are an error.
+
+## Index
+
+`python -m app.index build` (run automatically after any import that changed something) maps every image in every source's current revision to **PokéAPI keys**: Pokémon names (`giratina-origin`, `indeedee-female`, `garchomp-mega-z`) and form names (`shellos-east`, `unown-b`, `xerneas-active`), from the `pokeapi-data` CSVs. Nothing is guessed: a file that can't be mapped is recorded as unmatched, with the reason and a best guess for review.
+
+```bash
+python -m app.index build                  # rebuild (also: after imports)
+python -m app.index unmatched              # files with no key; exits 1 if any
+python -m app.index unmatched --known      # ...plus expected extras, counted by reason
+python -m app.index coverage               # species missing an icon / front / HOME / artwork
+python -m app.index show garchomp-mega-z   # every file for one key, with kind, style, size and path
+```
+
+| Table | Contents |
+|---|---|
+| `source` | Indexed revision per source |
+| `pokemon_key` | Every PokéAPI Pokémon/form name, its species, and whether it's the species' default |
+| `asset` | One row per image: `kind` (`icon`, `battle_front`, `home`, `artwork`, `dream_world`), `gen`, `game`, `style`, `shiny`, `female`, `bonus`, width, height, sha256. URL: `files/<source>/<revision>/<path>` |
+| `asset_key` | Asset → key, `match` = `auto` or `manual` |
+| `unmatched` | Assets with no key: reason, guess, `known` (expected, e.g. an egg) |
+| `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359) |
+
+How files are matched:
+- **PokeAPI/sprites:** a number is a **Pokémon** ID (`10034` = `charizard-mega-x`) and also stands for that Pokémon's default form (`422` = `shellos` and `shellos-west`). `<number>-<form>` is a species' form (`422-east`, `201-b`, `869-ruby-cream-star-sweet`). Scarlet/Violet icons numbered above the last Pokémon ID use form IDs (`10344` = `sinistea-antique`). The folder gives kind, gen, game and style.
+- **Showdown:** names are `toID(species)-toID(forme)` (`mrmime-galar`, `charizard-megax`, `indeedee-f`), compared to PokéAPI names with separators and accents removed. A bare name is Showdown's base forme, which for `maushold`, `minior` and `xerneas` isn't PokéAPI's default (aliases). CAP, Pokéstar and MissingNo. sprites are known extras.
+- **PokeSprite / bamq:** slugs are PokéAPI-style; a `female/` folder means the female Pokémon when PokéAPI has one (`indeedee-female`), otherwise a female flag.
+- **koenig:** style, shiny and female come from the file name (`Garchomp-Megaz-F-3DS-★`); `data.json` gives the species number (a match for another species is rejected) and marks Bonus, GO and Extra icons, which are indexed under their Pokémon as `bonus` and never as defaults.
+- **Shared rules:** a female mark (`-f`) is the separate female Pokémon/form when PokéAPI has one, otherwise a `female` flag on the plain key (`garchomp-f`); a name that starts exactly one of the species' names completes to it (`pikachu-alola` → `pikachu-alola-cap`); Alcremie's 63 cream × sweet spellings are generated. Spelling differences that don't follow a rule, including typos upstream, are alias tables in `matchers.py`.
+
+Measured on 2026-11-30 (104,388 images): 0 unmatched; 877 known extras (CAP 546, Pokéstar 149, eggs, placeholders, koenig's 3 Gen 10 species that PokéAPI doesn't have yet); every species 1–1025 has an icon, front sprite, HOME render and official artwork. A first build reads every image header (about 100 s on a Docker Desktop bind mount); later builds reuse sizes by sha256 (about 25 s there, mostly SQLite writes through the mount).
+
 
 ## Configuration
 

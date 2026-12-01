@@ -175,6 +175,14 @@ backend ── http://sprites:8010/v1/... (same compose project network)
 
 The matching key is **the PokéAPI name** (the same key the icon map uses since #231). Name translations already in the repo are reused: `psFormExceptions`/`_to_showdown_name` (Showdown), `build_icon_map.py` (PokeSprite/bamq), and a new koenig translation table. Width, height and hash are recorded so the UI can flag duplicates and odd canvases (the #231 scale problem).
 
+**Built in #356:**
+- **Name data:** PokéAPI's own CSVs (`pokemon_species`, `pokemon`, `pokemon_forms`), imported as a sixth git source, `pokeapi-data`. Builds don't call the API and can be repeated exactly. The CSVs matched the live API on 2026-11-30, Z-A Megas included.
+- **Matching:** one resolver handles every source's naming. It reduces a name to species plus form words, then applies the per-source alias tables (§2.6's quirks plus typos upstream).
+- **Showdown base formes:** a bare Showdown name is the species' base forme. For `maushold`, `minior` and `xerneas` that differs from PokéAPI's default form (`xerneas` = Active, the §2.3 confusion again).
+- **Cosmetic extras:** koenig's Bonus, GO and Extra icons are indexed under their Pokémon with `bonus` set, never as a default.
+- **Manual matches:** stored in their own table, `manual_key`, keyed by source and path, so they survive rebuilds.
+- **Result:** 104,388 images, 0 unmatched, 877 known extras (CAP, Pokéstar, eggs, placeholders). Every species 1–1025 has an icon, a front sprite, a HOME render and official artwork.
+
 ### 4.3 Lookup API (internal)
 
 - `GET /v1/pokemon/{key}/assets` returns **every** asset for a Pokémon/form, grouped by source and kind (used by the admin UI and for debugging).
