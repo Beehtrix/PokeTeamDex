@@ -10,5 +10,6 @@
     },
     "search.exclude": {
         "**/sprites-data/**": true
-    }
+    },
+    "editor.wordWrap": "on"
 }
