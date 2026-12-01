@@ -67,6 +67,22 @@ def _asset(row, keys: int = 1, match: str = "auto") -> Asset:
                  width=row["width"], height=row["height"], keys=keys, match=match)
 
 
+# Totems whose name doesn't say which form they're a Totem of: PokéAPI's
+# marowak-totem is Fire/Ghost, the Alolan Marowak's Totem.
+TOTEM_COUNTERPARTS = {"marowak-totem": "marowak-alola"}
+
+
+def non_totem(key: str) -> str | None:
+    """The regular Pokémon/form a Totem key looks like, by name; None for
+    a key that isn't a Totem."""
+    if key in TOTEM_COUNTERPARTS:
+        return TOTEM_COUNTERPARTS[key]
+    words = key.split("-")
+    if "totem" not in words:
+        return None
+    return "-".join(w for w in words if w != "totem")
+
+
 class IndexOutdated(RuntimeError):
     """The index predates the lookup (schema 2): rebuild it."""
 
@@ -151,6 +167,14 @@ class Chooser:
                         if used is not None:
                             result = Choice(used.asset, f"{where} use {cand.use}: {used.why}")
                             break
+                        continue
+                    if cand.same_as == "non-totem":
+                        counterpart = non_totem(key)
+                        if counterpart and self.is_key(counterpart):
+                            same = self.choose(counterpart, gen)[name]
+                            if same is not None:
+                                result = Choice(same.asset, f"{where} same as {counterpart}: {same.why}")
+                                break
                         continue
                     if cand.applies_to and cand.applies_to != target:
                         continue

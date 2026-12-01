@@ -278,6 +278,49 @@ rules:
         from_yaml("rules: {icon: {any: [{source: a, of: genus}]}}")
 
 
+def test_totem_uses_its_counterparts_answer(tmp_path):
+    keys = [("mimikyu-disguised", 778, 1, 1), ("mimikyu-busted", 778, 1, 0),
+            ("mimikyu-totem-busted", 778, 1, 0), ("marowak-alola", 105, 1, 0),
+            ("marowak-totem", 105, 1, 0), ("marowak", 105, 1, 1)]
+    assets = [
+        _a("pokeapi", P + "versions/generation-vii/icons/10145.png", "icon", ["mimikyu-totem-busted"], gen=7),
+        _a("koenig", "apps/pokemon-sprite/sprites/Mimikyu-Busted.png", "icon", ["mimikyu-busted"],
+           style="default"),
+        _a("pokesprite", "pokemon-gen8/regular/marowak-alola.png", "icon", ["marowak-alola"], style="gen8"),
+        _a("pokesprite", "pokemon-gen8/regular/marowak.png", "icon", ["marowak"], style="gen8"),
+    ]
+    build_index(tmp_path, assets=assets, keys=keys)
+    conn = connect(index_path(tmp_path))
+    prefs = from_yaml("""
+rules:
+  icon:
+    any:
+    - {source: pokesprite, style: gen8}
+    - {same_as: non-totem}
+    - {source: pokeapi, gen: 7}
+pokemon:
+  mimikyu-busted:
+    rules:
+      icon:
+        any:
+        - {source: koenig}
+""")
+    ch = Chooser(conn, prefs)
+    # the counterpart's own rules apply, ahead of the Totem's copied PokéAPI icon
+    choice = ch.choose("mimikyu-totem-busted", None)["icon"]
+    assert choice.asset.path.endswith("Mimikyu-Busted.png")
+    assert choice.why == "icon.any[1] same as mimikyu-busted: mimikyu-busted: icon.any[0]"
+    # Marowak's Totem is the Alolan one, which its name doesn't say
+    assert ch.choose("marowak-totem", None)["icon"].asset.path.endswith("marowak-alola.png")
+    # not a Totem: the candidate does nothing
+    assert ch.choose("marowak", None)["icon"].asset.path.endswith("/marowak.png")
+    assert from_yaml(to_yaml(prefs)) == prefs
+    with pytest.raises(PreferenceError, match="'same_as' must be"):
+        from_yaml("rules: {icon: {any: [{same_as: species}]}}")
+    with pytest.raises(PreferenceError, match="exactly one of"):
+        from_yaml("rules: {icon: {any: [{same_as: non-totem, source: koenig}]}}")
+
+
 def test_bonus_art_is_never_chosen(chooser):
     assert _pick(chooser, "giratina-origin", "icon") == "pokesprite/pokemon-gen8/regular/giratina-origin.png"
     no_box = [a for a in chooser.assets("giratina-origin") if a.source != "pokesprite"]
