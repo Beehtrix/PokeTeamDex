@@ -1,6 +1,6 @@
 {
     "dotrush.roslyn.projectOrSolutionFiles": [
-        "d:\\Projects\\Flutter\\PokeTeamDex\\build\\windows\\x64\\poke_team_dex.sln"
+        "d:\\Projects\\Flutter\\poke_team_dex\\build\\windows\\x64\\poke_team_dex.sln"
     ],
     "python.terminal.useEnvFile": true,
     // Local sprite-service data (#354): ~100k image files. Watching them slows
