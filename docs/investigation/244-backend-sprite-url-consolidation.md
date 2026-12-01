@@ -192,10 +192,18 @@ The matching key is **the PokéAPI name** (the same key the icon map uses since 
 
 ### 4.4 Preferences
 
-- **Global rules per scenario**, e.g. `icon` → koenig `switch-swsh` → pokesprite → bamq → pokeapi; `battle_front gen=2` → pokeapi `crystal/animated` → showdown `gen2`; `home` → pokeapi `home`.
+- **Global rules per scenario**, e.g. `icon` → pokesprite → bamq → pokeapi → koenig (default style; its Mega-named `Switch-*` icons are the regular Pokémon holding a Mega Stone, found in #357); `battle_front gen=2` → pokeapi `crystal/animated` → showdown `gen2`; `home` → pokeapi `home`.
 - **Per-Pokémon overrides:** pin an exact asset (Unown base HOME → `home/201-a.png`) or reorder sources for one Pokémon.
 - **Source of truth is the SQLite index**, so the UI can edit it. A YAML export goes into the repo at `sprites/preferences.yaml` as a reviewable, restorable snapshot. The first seed comes from the current backend behaviour, so switching over changes no sprites except deliberate fixes.
 - Saving a preference calls the backend's existing `DELETE /admin/cache/pokemon` (`?ids=` for the affected species/variety IDs, `?all=true` for a global rule), authenticated with the `X-Admin-Secret` header, so changes show up right away.
+
+**Built in #357 (first PR: lookup and preferences):**
+- **Lookup API is public and read-only:** the proxy forwards the whole hostname, and the lookups only return URLs of files `/files` already serves. Admin endpoints will need the secret.
+- **Rules target a slot or one field:** `icon_shiny` and `icon_female` need different lists from `icon`. Candidates can also `use` another field (`icon_shiny` → `game_front_shiny`), be `authoritative` (the box icons' female icons only, #334), or apply only to Pokémon or only to form entries (Gen 8: PokéAPI's sprite for Pokémon, Showdown's for forms), or search the species' default Pokémon's files (`of: species`: forms that look like their species, such as Totems, Scatterbug's patterns and Minior's meteors, have no icon of their own), or take a Totem's regular counterpart's answer (`same_as: non-totem`, so Mimikyu-Totem-Busted follows Mimikyu-Busted's rules).
+- **Icons copied from the base form are skipped** (`distinct: true` on PokéAPI's icon folders): Sword/Shield reused the base icon for 14 forms whose look differs or nearly matches (Urshifu-Rapid-Strike, Mimikyu-Busted, Mega Meowstic-F showed plain Meowstic). They get koenig's icon, or the species' box icon when the form looks the same (Minior's meteors).
+- **Snapshot:** the backend's URLs for 19 species × every gen (10,688 fields), captured from a local backend with the cache emptied before each request. 0 unexplained differences. 855 of the backend's URLs are 404s today, mostly Gen 6: PokéAPI renamed `omegaruby-alphasapphire` to `omega-ruby-alpha-sapphire` and the builders still use the old name (#375). 41 name a file indexed under another form, mostly shared box icons (Mimikyu-Busted and Urshifu-Rapid-Strike use the base icon in the games too), so the picture is the same.
+- **Backend cache bug found:** `/resolved` stores "no gen" and gen 9 in one cache row, though their `game_front` differs, so whichever is asked first decides both (#376).
+- **Unown HOME:** `home/201.png` and `home/201-a.png` turned out to be the same file (form A), so that pin changes no picture.
 
 ### 4.5 Admin UI
 

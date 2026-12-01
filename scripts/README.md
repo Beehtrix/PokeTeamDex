@@ -103,3 +103,30 @@ Pinned URLs never break: raw.githubusercontent.com serves a commit's files forev
 3. Commit the script and the map together, and open a PR.
 4. After merge: redeploy the backend and flush the resolved cache (`DELETE /admin/cache/pokemon?all=true`) so cached rows pick up the new URLs. The Flutter app gets the new map with its next release (it's a bundled asset). Until then it keeps using the old SHA's URLs, which still work.
 5. If the upstream licence or credits changed, update the root README's Data Sources table and `kCredits` in `lib/features/settings/presentation/credits_sheet.dart`.
+
+---
+
+## capture_sprite_snapshot.py
+
+Records the backend's sprite URLs for a fixed set of Pokémon (#357), so the sprite service's preferences can be checked against today's behaviour before the backend switches over (#358). Writes `sprites/tests/fixtures/resolved_snapshot.json`.
+
+### What it does
+
+1. For 19 species chosen to cover every path in the backend's sprite builders (a variety, a form-entry cosmetic, female forms, Megas, a Legends Z-A Mega, Gen 9, Unown, Xerneas), calls `/pokemon/{id}/resolved` with no gen and every gen 1–9, and `/pokemon/varieties/{id}` and `/pokemon/forms/{id}` for every gen
+2. Empties the backend's `pokemon_resolved` cache before each request (`DELETE /admin/cache/pokemon?all=true`). `/resolved` keeps "no gen" and gen 9 in one cache row, so otherwise whichever is asked first decides both answers
+3. Saves each response's `sprite_urls` with the Pokémon/form name and gen
+
+### Usage
+
+Run against a local backend, never production (it empties the cache):
+
+```bash
+cd backend && docker compose up -d api
+export NOTIFY_UPDATE_SECRET="$(docker compose exec -T api printenv NOTIFY_UPDATE_SECRET)"
+cd .. && python scripts/capture_sprite_snapshot.py                 # default: http://localhost:8009
+cd sprites && DATA_DIR=<data dir> python -m app.lookup snapshot      # compare
+```
+
+### When to run
+
+Only on purpose: the file is the baseline the preferences were seeded from. Re-capture when the backend's sprite builders change before #358 ships, then rerun `snapshot` and update the preferences or the listed deliberate differences.

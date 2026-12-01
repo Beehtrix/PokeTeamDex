@@ -423,7 +423,25 @@ docker exec poketeamdex_sprites python -m app.index build       # rebuild by han
 If `unmatched` lists files after an upstream update (a new form, a renamed file, a new CAP
 Pokémon), add the spelling to the alias or known-extra tables in `sprites/app/index/matchers.py`.
 The index is backed up with the rest of `SPRITES_DATA_DIR`; it can always be rebuilt from the
-imported files, except for hand-made matches (`manual_key`, from the admin UI later).
+imported files, except for hand-made matches (`manual_key`, from the admin UI later) and the
+preferences below.
+
+### Sprite lookup and preferences
+
+The service chooses one file per `SpriteUrlsFull` field from preferences stored in
+`index.sqlite` (#357), and answers at `https://<sprites host>/v1/pokemon/<name>/resolved?gen=5`.
+On first use it loads `sprites/preferences.yaml` from the image. The first deploy with #357
+upgrades the index to schema 2; run one build so it records which names are Pokémon:
+
+```bash
+docker compose exec sprites python -m app.index build        # once, after deploying #357
+docker compose exec sprites python -m app.lookup snapshot     # compare with the backend's URLs (exit 0 = no differences)
+docker compose exec sprites python -m app.lookup resolve xerneas --gen 6 --explain
+docker compose exec sprites python -m app.lookup prefs export > preferences.yaml   # back up / review
+```
+
+Until that build, `/v1/...` answers 503 asking for it. `prefs load` replaces the stored
+preferences with a YAML file (default: the image's `preferences.yaml`).
 
 ---
 

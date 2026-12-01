@@ -1,0 +1,114 @@
+# Sprite preferences (#357): which indexed file fills each SpriteUrlsFull field.
+# Format and semantics: sprites/app/lookup/prefs.py. Snapshot of the
+# database's pref_rule/pref_pin tables; the service loads it into an empty
+# database. Seeded from the backend's sprite URL builders (pokemon_resolver.py)
+# so switching the backend over (#358) changes no sprite except deliberate fixes.
+version: 1
+rules:
+  # Official artwork: the main folder, not the per-game Gen 1/2 art.
+  artwork:
+    any:
+    - {source: pokeapi, game: ''}
+  # HOME renders: PokéAPI first (variety and form files), Showdown for forms
+  # PokéAPI lacks.
+  home:
+    any:
+    - {source: pokeapi}
+    - {source: showdown}
+  # Battle sprites: one game per gen (investigation §2.4), Showdown when that
+  # game has no sprite. No gen asked (Pokédex): PokéAPI's main front sprite.
+  battle_front:
+    none:
+    - {source: pokeapi, style: default}
+    - {source: pokeapi, game: scarlet-violet}
+    1:
+    - {source: pokeapi, game: yellow, style: transparent}
+    - {source: showdown, gen: 1, style: ''}
+    2:
+    - {source: pokeapi, game: crystal, style: animated}
+    - {source: showdown, gen: 2, style: ''}
+    3:
+    - {source: pokeapi, game: emerald, style: ''}
+    - {source: showdown, gen: 3, style: ''}
+    4:
+    - {source: pokeapi, game: heartgold-soulsilver, style: ''}
+    - {source: showdown, gen: 4, style: ''}
+    5:
+    - {source: pokeapi, game: black-white, style: animated}
+    - {source: showdown, gen: 5, style: ''}
+    6:
+    - {source: pokeapi, game: omega-ruby-alpha-sapphire, style: ''}
+    - {source: showdown, gen: 6, style: ''}
+    7:
+    - {source: pokeapi, game: ultra-sun-ultra-moon, style: ''}
+    - {source: showdown, style: dex}
+    # PokéAPI has no Gen 8 game sprites (only 3D renders, not imported): its
+    # main front sprite for Pokémon, Showdown's for form entries.
+    8:
+    - {source: pokeapi, style: default, for: pokemon}
+    - {source: showdown, style: dex}
+    - {source: pokeapi, style: default}
+    9:
+    - {source: pokeapi, game: scarlet-violet, style: ''}
+    - {source: showdown, style: dex}
+  # Box icons (#231): PokeSprite (Gen 1-8) and bamq (Gen 9) share one canvas,
+  # then PokéAPI's per-game icon folders, then koenig's menu icons (the only
+  # source with the Legends Z-A Megas), then the front sprite.
+  icon:
+    any:
+    - {source: pokesprite, style: gen8}
+    - {source: bamq}
+    # A Totem looks like its regular counterpart: that key's icon (PokéAPI's
+    # Totem icons are copies of the base form's, so this comes first).
+    - {same_as: non-totem}
+    # distinct: skip a form's icon that is a copy of its species' icon
+    # (Sword/Shield reused Single Strike's for Urshifu-Rapid-Strike and
+    # Disguised's for Mimikyu-Busted; plain Meowstic's for Mega Meowstic-F);
+    # koenig or the species' icon follow.
+    - {source: pokeapi, game: sword-shield, distinct: true}
+    - {source: pokeapi, gen: 7, game: '', distinct: true}
+    - {source: pokeapi, game: scarlet-violet, distinct: true}
+    - {source: koenig, style: default}
+    # A form with no icon of its own looks like its species (Mimikyu-Totem,
+    # Scatterbug's patterns, Minior's meteors): the species' box icon.
+    - {source: pokesprite, style: gen8, of: species}
+    - {source: bamq, of: species}
+    - {source: pokeapi, kind: battle_front, style: default}
+  # PokéAPI has no shiny icons: koenig's shiny menu icons, then the shiny
+  # front sprite (#334).
+  icon_shiny:
+    any:
+    - {source: pokesprite, style: gen8}
+    - {source: bamq}
+    - {same_as: non-totem}
+    - {source: koenig, style: default}
+    - {source: pokesprite, style: gen8, of: species}
+    - {source: bamq, of: species}
+    - {use: game_front_shiny}
+  # For the Pokémon the box icons cover, only their female icons: PokéAPI's
+  # are mostly byte-identical to the male icon (#334).
+  icon_female:
+    any:
+    - {source: pokesprite, style: gen8, authoritative: true}
+    - {source: bamq, authoritative: true}
+    - {source: pokeapi, game: sword-shield}
+    - {source: pokeapi, gen: 7, game: ''}
+    - {source: pokeapi, game: scarlet-violet}
+    - {source: pokeapi, gen: 5, style: ''}
+  icon_female_shiny:
+    any:
+    - {source: pokesprite, style: gen8}
+    - {source: bamq}
+pokemon:
+  # Investigation §2.3: official artwork 201.png is form F; HOME 201.png and
+  # 201-a.png are the same file (form A). Pinned so base Unown names form A.
+  unown:
+    pins:
+    - {field: home, source: pokeapi, path: sprites/pokemon/other/home/201-a.png, note: Unown base is form A (#357)}
+    - {field: home_shiny, source: pokeapi, path: sprites/pokemon/other/home/shiny/201-a.png, note: Unown base is form A (#357)}
+  # Investigation §2.3: upstream HOME 716.png is Neutral, but base Xerneas is
+  # labelled Active.
+  xerneas:
+    pins:
+    - {field: home, source: pokeapi, path: sprites/pokemon/other/home/716-active.png, note: Xerneas base is Active (#357)}
+    - {field: home_shiny, source: pokeapi, path: sprites/pokemon/other/home/shiny/716-active.png, note: Xerneas base is Active (#357)}

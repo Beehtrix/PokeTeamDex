@@ -2,7 +2,7 @@
 
 Self-hosted Pokémon sprites and artwork for PokeTeamDex (#244). Design and task list: [`docs/investigation/244-backend-sprite-url-consolidation.md`](../docs/investigation/244-backend-sprite-url-consolidation.md).
 
-Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), and indexes every image by PokéAPI name (#356). The lookup API and preferences (#357) and the admin UI (#359) come later.
+Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). Admin endpoints (#357, second PR) and the admin UI (#359) come later.
 
 ---
 
@@ -25,7 +25,13 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/index/db.py` | SQLite schema of `index.sqlite` |
 | `app/index/build.py` | Index build, coverage and unmatched queries |
 | `app/index/__main__.py` | CLI: `build`, `unmatched`, `coverage`, `show` |
-| `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing and a trimmed copy of PokéAPI's CSVs |
+| `app/lookup/prefs.py` | Preferences: rules per slot/field and gen, per-Pokémon rules and pins; YAML and database load/save |
+| `app/lookup/chooser.py` | `Chooser`: pins, then rules, applied to one key's indexed files → one file per `SpriteUrlsFull` field |
+| `app/lookup/api.py` | Lookup API: `/v1/pokemon/{key}/assets`, `/v1/pokemon/{key}/resolved`, `POST /v1/resolve` |
+| `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
+| `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
+| `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
+| `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing, a trimmed copy of PokéAPI's CSVs and `resolved_snapshot.json` (the backend's sprite URLs, from `scripts/capture_sprite_snapshot.py`) |
 | `Dockerfile` | Image `ghcr.io/kwasiasante/poketeamdex-sprites`; build context is the repo root |
 
 ## Endpoints
@@ -34,6 +40,11 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 |-------|-------------|
 | `GET /health` | `{"status": "ok", "files_dir": true}` |
 | `GET/HEAD /files/<path>` | File at `<DATA_DIR>/files/<path>`. Hits get `Cache-Control: public, max-age=31536000, immutable`; every response (including 404) gets `Access-Control-Allow-Origin: *` for the web build. |
+| `GET /v1/pokemon/{key}/resolved?gen=&explain=` | The chosen file per `SpriteUrlsFull` field (same 16 field names as the backend). `gen` omitted = no gen (the Pokédex). `explain=true` adds the rule behind each choice. 404 for an unknown key. |
+| `POST /v1/resolve` | `{"keys": [...], "gen": 5}` → `{"results": {key: sprite_urls or null}}`, up to 500 keys; the backend's call for `/varieties` and `/forms` (#358) |
+| `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
+
+`key` is a PokéAPI Pokémon or form name. The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
 
 File paths include the source revision (`files/<source>/<revision>/…`, from #354), so a URL never changes meaning and can be cached forever.
 
@@ -46,7 +57,7 @@ File paths include the source revision (`files/<source>/<revision>/…`, from #3
 | `imports/<source>/<revision>.json` | Manifest: path → sha256, size (used for diffs and hard-linking) |
 | `git/<source>/` | The source's sparse clone, kept so later imports download only changes |
 | `mirror/showdown/` | Showdown files as last downloaded, plus `.mirror-state.json` (listed size and date, ETag, Last-Modified per file). Makes imports incremental and resumable. |
-| `index.sqlite` | The index (below), rebuilt after imports; WAL mode |
+| `index.sqlite` | The index (below), rebuilt after imports, and the preferences (never touched by a rebuild); WAL mode |
 | `sources.toml` | Optional overrides (below) |
 
 ## Importers
@@ -130,21 +141,63 @@ python -m app.index show garchomp-mega-z   # every file for one key, with kind, 
 | Table | Contents |
 |---|---|
 | `source` | Indexed revision per source |
-| `pokemon_key` | Every PokéAPI Pokémon/form name, its species, and whether it's the species' default |
+| `pokemon_key` | Every PokéAPI Pokémon/form name, its species, whether it's the species' default, and whether it's a Pokémon (`is_pokemon`) or only a form entry |
 | `asset` | One row per image: `kind` (`icon`, `battle_front`, `home`, `artwork`, `dream_world`), `gen`, `game`, `style`, `shiny`, `female`, `bonus`, width, height, sha256. URL: `files/<source>/<revision>/<path>` |
 | `asset_key` | Asset → key, `match` = `auto` or `manual` |
 | `unmatched` | Assets with no key: reason, guess, `known` (expected, e.g. an egg) |
 | `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359) |
+| `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds |
+
+Schema version 2 (#357) adds `is_pokemon` and the preference tables. An older index is upgraded on open, but `is_pokemon` stays empty until the next build: run `python -m app.index build` once after deploying, or the lookup answers 503 asking for it.
 
 How files are matched:
 - **PokeAPI/sprites:** a number is a **Pokémon** ID (`10034` = `charizard-mega-x`) and also stands for that Pokémon's default form (`422` = `shellos` and `shellos-west`). `<number>-<form>` is a species' form (`422-east`, `201-b`, `869-ruby-cream-star-sweet`). Scarlet/Violet icons numbered above the last Pokémon ID use form IDs (`10344` = `sinistea-antique`). The folder gives kind, gen, game and style.
 - **Showdown:** names are `toID(species)-toID(forme)` (`mrmime-galar`, `charizard-megax`, `indeedee-f`), compared to PokéAPI names with separators and accents removed. A bare name is Showdown's base forme, which for `maushold`, `minior` and `xerneas` isn't PokéAPI's default (aliases). CAP, Pokéstar and MissingNo. sprites are known extras.
 - **PokeSprite / bamq:** slugs are PokéAPI-style; a `female/` folder means the female Pokémon when PokéAPI has one (`indeedee-female`), otherwise a female flag.
-- **koenig:** style, shiny and female come from the file name (`Garchomp-Megaz-F-3DS-★`); `data.json` gives the species number (a match for another species is rejected) and marks Bonus, GO and Extra icons, which are indexed under their Pokémon as `bonus` and never as defaults.
+- **koenig:** style, shiny and female come from the file name (`Garchomp-Megaz-F-3DS-★`); `data.json` gives the species number (a match for another species is rejected) and marks Bonus, GO and Extra icons, which are indexed under their Pokémon as `bonus` and never as defaults. A Mega-named Switch icon (`Absol-Mega-Switch-LGPE`, `Garchomp-Megaz-Switch-SwSh`) shows the regular Pokémon with its Mega Stone, not the Mega (those games have no Mega icons), so it's a `bonus` of the regular Pokémon; the Mega's own icon is the plain name (`Garchomp-Megaz`, `Meowstic-F-Mega`).
 - **Shared rules:** a female mark (`-f`) is the separate female Pokémon/form when PokéAPI has one, otherwise a `female` flag on the plain key (`garchomp-f`); a name that starts exactly one of the species' names completes to it (`pikachu-alola` → `pikachu-alola-cap`); Alcremie's 63 cream × sweet spellings are generated. Spelling differences that don't follow a rule, including typos upstream, are alias tables in `matchers.py`.
 
 Measured on 2026-11-30 (104,388 images): 0 unmatched; 877 known extras (CAP 546, Pokéstar 149, eggs, placeholders, koenig's 3 Gen 10 species that PokéAPI doesn't have yet); every species 1–1025 has an icon, front sprite, HOME render and official artwork. A first build reads every image header (about 100 s on a Docker Desktop bind mount); later builds reuse sizes by sha256 (about 25 s there, mostly SQLite writes through the mount).
 
+## Preferences and lookup
+
+The chooser fills each of the 16 `SpriteUrlsFull` fields from one key's indexed files. A field is a **slot** (`artwork`, `home`, `battle_front`, `icon`) plus shiny and female: `home_female_shiny` is slot `home`, shiny, female.
+
+Per field, in order:
+1. **Pin:** an exact file (source + path) for this key and field, for one gen or every gen.
+2. **Rules:** an ordered list of candidates. The first one that matches a file wins. Lists are looked up from most to least specific: the key's own rules before the global ones, a field (`icon_shiny`) before its slot (`icon`), the gen's scope (`5`, or `none` when no gen is asked) before `any`.
+
+A candidate filters by `source` and optionally `kind` (default: the slot), `gen`, `game` and `style` (`''` matches an empty value), and can apply only `for: pokemon` (varieties) or `for: forms` (form entries). With `of: species` it searches the files of the species' default Pokémon instead of the key's own: a form that looks like its species (Mimikyu-Totem, Scatterbug's patterns, Minior's meteors) has no icon of its own, and the games use the species' icon. `same_as: non-totem` answers whatever the key's regular counterpart answers for the field, with that key's own rules: a Totem looks like its counterpart (`mimikyu-totem-busted` → `mimikyu-busted`; `marowak-totem` → `marowak-alola`, from `TOTEM_COUNTERPARTS` in `chooser.py` because the name doesn't say), and it does nothing for other keys. `distinct: true` skips a file that is a byte-for-byte copy of one of the species' default Pokémon's files: Sword/Shield reused the base icon for Urshifu-Rapid-Strike and Mimikyu-Busted, so PokéAPI's icons for them show the wrong look, and koenig's real ones are used instead. Instead it can `use` another field's answer (`icon_shiny` falls back to `game_front_shiny`). With `authoritative: true`, a source that has the key but not the wanted shiny/female variant ends the search (only the box icons' female icons are used for the Pokémon they cover, #334).
+
+Bonus art is never chosen. When several files match, the one indexed under the fewest keys wins (`home/716-neutral.png` over `home/716.png`, which also stands for Xerneas itself). For a female Pokémon or form (`indeedee-female`), a file flagged female is its regular look, and its species' female files count too.
+
+`preferences.yaml` is the seed and the reviewable copy: the service loads it into an empty database, and `prefs export` writes the database back out. It's seeded from the backend's sprite URL builders, plus fixes: base Unown's HOME image is `201-a.png`, and base Xerneas's is `716-active.png` (upstream `716.png` is Neutral); both from the investigation.
+
+```bash
+python -m app.lookup resolve xerneas --gen 6 --explain   # chosen files and the rule behind each
+python -m app.lookup prefs export [FILE]                 # database → YAML
+python -m app.lookup prefs load [FILE]                   # YAML → database (default: preferences.yaml)
+python -m app.lookup snapshot [-v]                       # compare with the backend's URLs; exits 1 on a difference
+```
+
+### Snapshot check (#357 acceptance)
+
+`tests/fixtures/resolved_snapshot.json` holds the backend's sprite URLs for 19 species × every gen and no gen, with their varieties and forms (668 responses, 10,688 fields), captured with `scripts/capture_sprite_snapshot.py`. `snapshot` maps each URL to the indexed file it names and compares it with the chooser. Measured 2026-12-01 against the full index:
+
+| Outcome | Fields | Meaning |
+|---|---|---|
+| same | 9,326 | Same file; only the host differs |
+| pinned | 28 | The Unown and Xerneas fixes |
+| broken | 855 | The backend's URL is a 404 today. Mostly Gen 6 (it builds `omegaruby-alphasapphire/`, upstream renamed it `omega-ruby-alpha-sapphire/`, #375), plus versioned sprites guessed for forms that don't have them. The chooser returns the real file or nothing. |
+| otherform | 35 | The backend's file is indexed under another form. Mostly box icons the games share (Urshifu-Rapid-Strike uses the base icon; PokéAPI's own icons for it are byte-identical), so the picture doesn't change; the chooser uses the file indexed under the key. Mimikyu-Busted, its Totem and Urshifu-Rapid-Strike change on purpose: koenig's icons for their own look instead of the base form's (`distinct`). Also male forms the box-icon map gives a female icon. |
+| filled | 405 | The backend had nothing; the chooser has a file under this exact key (Unown and Vivillon forms' shiny artwork, Pikachu caps' Showdown HOME renders) |
+| fallback | 20 | Ogerpon's female fields: the backend copied the regular file there; the chooser leaves them empty and the app falls back to the same regular file |
+| deliberate | 19 | Listed in `snapshot.py`: Gen 9 shiny sprites of forms from Scarlet/Violet instead of Showdown, and a koenig icon instead of a battle sprite for Legends Z-A Megas |
+
+Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and shiny icon at gen 9 (none falls back to a battle sprite or nothing): box icons first, then PokéAPI's icon folders, koenig's menu icons (the only shiny icons for forms like Mimikyu-Busted and Urshifu-Rapid-Strike, and the only icons for the Legends Z-A Megas), then the species' box icon.
+| differ | 0 | |
+
+`test_real_snapshot` runs the same check in pytest when `SPRITES_SNAPSHOT_DATA_DIR` points at a data folder with a built index.
 
 ## Configuration
 
@@ -155,7 +208,7 @@ Measured on 2026-11-30 (104,388 images): 0 unmatched; 877 known extras (CAP 546,
 
 ## Proxy-agnostic by design
 
-The service serves its own files and builds its own public URLs. A reverse proxy (Caddy, nginx, Traefik, a tunnel, …) only needs to forward the hostname to port `8010`; nothing in the repo depends on which proxy is used. Admin endpoints (later tasks) authenticate in the app, not in the proxy.
+The service serves its own files and builds its own public URLs. A reverse proxy (Caddy, nginx, Traefik, a tunnel, …) only needs to forward the hostname to port `8010`; nothing in the repo depends on which proxy is used. The lookup API is public and read-only; admin endpoints (later tasks) authenticate in the app, not in the proxy.
 
 ## Local development
 

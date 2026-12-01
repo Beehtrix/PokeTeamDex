@@ -4,7 +4,8 @@
 the previous index while a rebuild runs in one transaction.
 
     source       one row per indexed source: the revision the index was built from
-    pokemon_key  every PokéAPI Pokémon/form name, with its species
+    pokemon_key  every PokéAPI Pokémon/form name, with its species; is_pokemon
+                 = the name of a Pokémon (a variety), not only of a form entry
     asset        one row per image file: kind, gen, game, style, shiny, female,
                  bonus, size, sha256. URL = files/<source>/<revision>/<path>
     asset_key    asset → PokéAPI key, match = auto (matcher) | manual
@@ -12,8 +13,9 @@ the previous index while a rebuild runs in one transaction.
                  expected (known = an egg, a CAP Pokémon…)
     manual_key   assignments made by hand (admin UI, #359), by source + path so
                  they survive every rebuild; the build copies them into asset_key
-
-Preference rules (#357) get their own table when that task lands.
+    pref_rule    ordered candidates per slot and gen, global or for one Pokémon
+                 (#357, app/lookup/prefs.py). A build never touches them.
+    pref_pin     an exact file for one Pokémon's field, by source + path (#357)
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -41,7 +43,8 @@ CREATE TABLE IF NOT EXISTS pokemon_key (
     species_id INTEGER NOT NULL,
     pokemon_id INTEGER,
     form_id    INTEGER,
-    is_default INTEGER NOT NULL
+    is_default INTEGER NOT NULL,
+    is_pokemon INTEGER  -- NULL: built before schema 2; rebuild the index
 );
 CREATE INDEX IF NOT EXISTS pokemon_key_species ON pokemon_key(species_id);
 CREATE TABLE IF NOT EXISTS asset (
@@ -81,6 +84,36 @@ CREATE TABLE IF NOT EXISTS manual_key (
     pokemon_key TEXT NOT NULL,
     PRIMARY KEY (source_id, path, pokemon_key)
 );
+-- pokemon_key '' = the global rules. scope = 'any', 'none' (no gen asked)
+-- or '1'..'9'. Filters left NULL match anything; '' matches an empty value.
+CREATE TABLE IF NOT EXISTS pref_rule (
+    pokemon_key   TEXT NOT NULL,
+    slot          TEXT NOT NULL,
+    scope         TEXT NOT NULL,
+    rank          INTEGER NOT NULL,
+    source_id     TEXT,
+    kind          TEXT,
+    gen           INTEGER,
+    game          TEXT,
+    style         TEXT,
+    use_field     TEXT,
+    applies_to    TEXT,  -- NULL = every key, 'pokemon' or 'forms'
+    of_key        TEXT,  -- NULL = the key's own files, 'species' = its species' default Pokémon's
+    same_as       TEXT,  -- 'non-totem': the field's answer for the key's non-Totem counterpart
+    distinct_only INTEGER NOT NULL DEFAULT 0,  -- skip copies of the species' default Pokémon's files
+    authoritative INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (pokemon_key, slot, scope, rank)
+);
+-- gen 0 = every gen.
+CREATE TABLE IF NOT EXISTS pref_pin (
+    pokemon_key TEXT NOT NULL,
+    field       TEXT NOT NULL,
+    gen         INTEGER NOT NULL,
+    source_id   TEXT NOT NULL,
+    path        TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (pokemon_key, field, gen)
+);
 """
 
 
@@ -98,6 +131,19 @@ def connect(path: Path) -> sqlite3.Connection:
     version = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
     if version is None:
         conn.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
-    elif int(version[0]) != SCHEMA_VERSION:
-        raise RuntimeError(f"{path}: schema version {version[0]}, expected {SCHEMA_VERSION}")
+    elif int(version[0]) < SCHEMA_VERSION:
+        _migrate(conn, int(version[0]))
+    elif int(version[0]) > SCHEMA_VERSION:
+        raise RuntimeError(f"{path}: schema version {version[0]} is newer than this code ({SCHEMA_VERSION})")
     return conn
+
+
+def _migrate(conn: sqlite3.Connection, version: int) -> None:
+    """Bring an older index up to SCHEMA_VERSION. New tables already exist
+    (SCHEMA uses CREATE IF NOT EXISTS); only new columns are added here."""
+    if version < 2:
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(pokemon_key)")}
+        if "is_pokemon" not in columns:
+            # NULL until the next build fills it (python -m app.index build).
+            conn.execute("ALTER TABLE pokemon_key ADD COLUMN is_pokemon INTEGER")
+    conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
