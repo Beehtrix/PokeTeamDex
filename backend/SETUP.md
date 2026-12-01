@@ -406,6 +406,13 @@ everything again.
 Folder choices and pins can be changed without a rebuild in `<SPRITES_DATA_DIR>/sources.toml`
 (see `sprites/README.md`).
 
+**Discord notifications (optional):** set `SPRITES_DISCORD_WEBHOOK_URL` in the `.env` next to the
+compose file to a Discord webhook URL (channel → Edit Channel → Integrations → Webhooks), then
+`docker compose up -d sprites`. Every import, from the command line or the admin API, then posts
+when it starts, once for each source that fails, and when it finishes (green, or orange with
+errors), plus a red message if the run crashes. A notification that can't be sent is a warning
+in the import's log; it never fails the import.
+
 ### Sprite index
 
 After any import that changed something, the importer rebuilds

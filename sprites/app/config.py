@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     backend_url: str = ""
     backend_admin_secret: str = ""
 
+    # Discord webhook that imports (CLI and admin API) report to: started,
+    # finished, and each error. Empty = no notifications.
+    discord_webhook_url: str = ""
+
     @property
     def files_dir(self) -> Path:
         return self.data_dir / "files"

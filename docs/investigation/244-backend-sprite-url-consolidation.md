@@ -209,6 +209,7 @@ The matching key is **the PokéAPI name** (the same key the icon map uses since 
 - **Own secret:** `/v1/admin` checks `X-Admin-Secret` against `ADMIN_SECRET` (compose: `SPRITES_ADMIN_SECRET`), separate from the backend's `NOTIFY_UPDATE_SECRET`, which the service only uses to flush the backend cache. No secret = admin disabled.
 - **Imports run in the background:** `POST /v1/admin/import/{source}` returns 202; `GET /v1/admin/import` shows status, result and log. One at a time (409 otherwise). The CLI and the API share one import runner.
 - **Cache flush:** per-Pokémon changes evict the key's Pokémon and its species' default Pokémon (the backend caches a species with its varieties and forms); global changes, YAML imports and imports that changed files evict everything.
+- **Discord notifications (optional):** with `DISCORD_WEBHOOK_URL` set, the shared import runner posts when a run starts, for each failed source, when it finishes and if it crashes, so CLI (cron) and admin-API imports both report.
 
 ### 4.5 Admin UI
 

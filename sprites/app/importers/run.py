@@ -1,8 +1,11 @@
 """Run imports the way the CLI and the admin API both do (#357): each named
-source with its importer, then one index rebuild if anything changed."""
+source with its importer, then one index rebuild if anything changed.
+With ``DISCORD_WEBHOOK_URL`` set, each run also posts to Discord when it
+starts, for each source that fails, when it finishes, and if it crashes."""
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -11,6 +14,7 @@ from app.importers import git_import, showdown_import
 from app.importers.common import SourceImportError
 from app.importers.sources import ShowdownSource, load_sources
 from app.index.build import build_index
+from app.notify import GREEN, ORANGE, RED, Notifier, code_block
 
 
 @dataclass
@@ -39,8 +43,45 @@ def resolve_names(settings: Settings, names: list[str] | None) -> list[str]:
 
 def run_imports(settings: Settings, names: list[str], *, force: bool = False, prune: bool = True,
                 index: bool = True, log: Callable[[str], None] = print,
-                warn: Callable[[str], None] | None = None) -> RunResult:
+                warn: Callable[[str], None] | None = None, trigger: str = "command line",
+                notifier: Notifier | None = None) -> RunResult:
     warn = warn or log
+    notifier = notifier or Notifier(settings)
+
+    def notify(*args, **kwargs) -> None:
+        problem = notifier.send(*args, **kwargs)
+        if problem:
+            warn(problem)
+
+    notify("Sprite import started", fields={
+        "Sources": ", ".join(names), "Started from": trigger, **({"Force": "yes"} if force else {})})
+    started = time.monotonic()
+    try:
+        result = _run(settings, names, force=force, prune=prune, index=index, log=log, warn=warn,
+                      notify=notify)
+    except Exception as exc:
+        notify("Sprite import crashed", code_block(f"{exc.__class__.__name__}: {exc}"), color=RED,
+               fields={"Sources": ", ".join(names)})
+        raise
+    failed = bool(result.failed) or result.index.startswith("warning")
+    notify("Sprite import finished" + (" with errors" if failed else ""), color=ORANGE if failed else GREEN,
+           fields={
+               "Imported": ", ".join(result.imported) or "none",
+               "Up to date": ", ".join(result.up_to_date) or "none",
+               **({"Failed": ", ".join(result.failed)} if result.failed else {}),
+               "Index": result.index,
+               "Took": _duration(time.monotonic() - started),
+           })
+    return result
+
+
+def _duration(seconds: float) -> str:
+    minutes, secs = divmod(round(seconds), 60)
+    return f"{minutes} min {secs} s" if minutes else f"{secs} s"
+
+
+def _run(settings: Settings, names: list[str], *, force: bool, prune: bool, index: bool,
+         log: Callable[[str], None], warn: Callable[[str], None], notify: Callable) -> RunResult:
     sources = load_sources(settings.data_dir)
     result = RunResult()
     for name in names:
@@ -52,6 +93,8 @@ def run_imports(settings: Settings, names: list[str], *, force: bool = False, pr
         except SourceImportError as exc:
             warn(f"error: {exc}")
             result.failed[name] = str(exc)
+            notify(f"Sprite import error: {name}", code_block(str(exc)) +
+                   "\nIts current revision is unchanged.", color=RED)
             continue
         (result.imported if outcome.status == "imported" else result.up_to_date).append(name)
     if result.changed:

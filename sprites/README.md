@@ -34,7 +34,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits, YAML export/import, imports, unmatched list |
 | `app/admin/jobs.py` | One background import at a time, with its log and result |
 | `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
-| `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API |
+| `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
+| `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
 | `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing, a trimmed copy of PokéAPI's CSVs and `resolved_snapshot.json` (the backend's sprite URLs, from `scripts/capture_sprite_snapshot.py`) |
 | `Dockerfile` | Image `ghcr.io/kwasiasante/poketeamdex-sprites`; build context is the repo root |
 
@@ -93,6 +94,8 @@ python -m app.importers import --all --no-prune # keep old revisions this time
 python -m app.importers import showdown --no-index  # don't rebuild the index afterwards
 python -m app.importers prune [--dry-run]       # keep current + previous revision only
 ```
+
+With `DISCORD_WEBHOOK_URL` set, every import run (CLI or admin API) posts to Discord when it starts, for each source that fails, when it finishes (green; orange with failures or an index warning) and if it crashes. A notification that can't be sent is logged as a warning and never fails the import.
 
 | Source | Repo | Ref | Imported folders |
 |---|---|---|---|
@@ -230,6 +233,7 @@ Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and sh
 | `ADMIN_SECRET` | empty | `X-Admin-Secret` for `/v1/admin`. Empty = admin endpoints disabled (403). Compose: `SPRITES_ADMIN_SECRET`. |
 | `BACKEND_URL` | empty | The API whose `/resolved` cache is flushed after a change (compose: `http://api:8000`). Empty = no flush. |
 | `BACKEND_ADMIN_SECRET` | empty | The API's `NOTIFY_UPDATE_SECRET`, for that flush. Empty = no flush. |
+| `DISCORD_WEBHOOK_URL` | empty | Discord webhook for import notifications (started, finished, errors). Empty = none. Compose: `SPRITES_DISCORD_WEBHOOK_URL`. |
 
 ## Proxy-agnostic by design
 

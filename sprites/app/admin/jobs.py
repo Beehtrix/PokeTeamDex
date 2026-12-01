@@ -72,7 +72,8 @@ class ImportJobs:
 
     def _run(self, job: Job) -> None:
         try:
-            job.result = run_imports(self.settings, job.sources, force=job.force, log=job.add)
+            job.result = run_imports(self.settings, job.sources, force=job.force, log=job.add,
+                                     trigger="admin API")
             if job.result.changed:
                 # New files mean new URLs for every Pokémon they touch.
                 job.cache_flush = self.flush()
