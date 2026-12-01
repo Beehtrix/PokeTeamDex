@@ -2,6 +2,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart'
+    show ImageRenderMethodForWeb;
 import 'package:flutter/material.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/self_hosted_sprites.dart';
 import 'package:poke_team_dex/services/pokemon_resolved/sprite_url_builder.dart'
@@ -36,6 +38,21 @@ const int kKoenigTopPadding = 12;
 /// [IconScale.relative]. PokeSprite's Mega icons fill about 0.45–0.6 of the
 /// canvas width and 0.45–0.5 of its height (measured, #333).
 const double kFallbackIconFill = 0.5;
+
+/// How the web build loads [url] (ignored on other platforms).
+///
+/// [CachedNetworkImage]'s default, [ImageRenderMethodForWeb.HtmlImage], decodes
+/// through an `<img>` element into a single frame: an animated GIF (gen 2
+/// Crystal, gen 5 Black/White front sprites) shows whichever frame the
+/// element was on, as a still. GIFs are fetched as bytes instead, which the
+/// engine decodes frame by frame. That fetch needs CORS; every GIF host the
+/// app uses (the sprite service, raw.githubusercontent.com, Showdown) sends
+/// it. Other images keep the `<img>` loader, which works without CORS.
+@visibleForTesting
+ImageRenderMethodForWeb webRenderMethodFor(String url) =>
+    (Uri.tryParse(url)?.path.toLowerCase().endsWith('.gif') ?? false)
+        ? ImageRenderMethodForWeb.HttpGet
+        : ImageRenderMethodForWeb.HtmlImage;
 
 /// A [CachedNetworkImage] that walks an ordered list of [urls], moving to the
 /// next one whenever the current one fails to load (404, decode error, …).
@@ -88,6 +105,7 @@ class FallbackNetworkImage extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
+      imageRenderMethodForWeb: webRenderMethodFor(url),
       // Custom layouts crop and/or upscale, so decode at native size — a
       // decode-time downscale would blur the pixel art first.
       memCacheWidth: layout == null ? memCacheWidth : null,

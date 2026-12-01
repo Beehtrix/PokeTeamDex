@@ -59,6 +59,7 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `resolved_pokemon_provider_test.dart` | — | `resolvedPokemonProvider` — Hive cache → backend → PokéAPI fallback ordering |
 | `linkable_slots_provider_test.dart` | 4 | `linkableSlotsProvider` — regional-form (Alolan/Galarian/etc.) cross-species matching by suffix, single-form branch fallback, plain same-species linking |
 | `icon_scale_test.dart` | 13 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / koenig / other, upstream and self-hosted #358); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts; `IconLayout.cropTop` turning a koenig icon into a box icon |
+| `fallback_network_image_web_render_test.dart` | 3 | Web loader per URL (#358 follow-up): `webRenderMethodFor()` picks `HttpGet` for `.gif` URLs (so animated front sprites keep their frames) and the `<img>` loader for everything else; `FallbackNetworkImage` passes it to each `CachedNetworkImage` |
 
 ---
 
