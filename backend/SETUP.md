@@ -262,14 +262,79 @@ docker run --rm --network poketeamdex-backup_default -v "$PWD/dumps":/dump postg
 ## Sprite service
 
 Self-hosted Pokémon images (#244). Code and configuration: [`sprites/README.md`](../sprites/README.md).
-It runs in the same compose project as the API (`docker-compose.prod.yml` → `sprites`), so
-the API can reach it at `http://sprites:8010`.
+`docker-compose.prod.yml` defines it as the `sprites` service next to `api`, so in that layout
+the API reaches it at `http://sprites:8010`. The current server runs it from its own compose
+file instead; see [Server layout](#server-layout-own-compose-file-included-from-the-main-one).
 
-| Setting (server `.env`) | Default | Purpose |
+| Setting | Default | Purpose |
 |---|---|---|
-| `SPRITES_DATA_DIR` | `./sprites-data` | Host folder with the images. To move to another drive: stop the stack, move the folder, point this at the new path, start the stack. |
+| `SPRITES_DATA_DIR` | `./sprites-data` | Host folder with the images. Use an absolute path. To move to another drive: stop the stack, move the folder, point this at the new path, start the stack. |
 | `SPRITES_PUBLIC_BASE_URL` | `https://sprites.poketeamdex.duckdns.org` | Public scheme + host; every file URL is built from it. |
 | `SPRITES_IMAGE_TAG` | `latest` | Set to a branch name (`/` → `-`) to test a branch build. |
+
+**Where these go:** they are filled into the compose file by Docker Compose itself (`${…}`), so
+they must be in the shell environment or in the `.env` file **in the same folder as the compose
+file that defines the sprite service**. An `env_file:` entry does not work: it only sets
+variables inside a container, and the container never reads these (it sees the data at `/data`
+and gets `PUBLIC_BASE_URL`). If Compose can't find `SPRITES_DATA_DIR`, it silently uses
+`./sprites-data` next to the compose file, which shows up as a new empty folder after
+`up -d`. Check what it resolves to with:
+
+```bash
+docker compose config | grep -A1 'source:'    # the sprites volume should show your data folder
+```
+
+### Server layout (own compose file, included from the main one)
+
+On the server, the sprite service has its own compose file and `.env`, and the main compose
+file includes it, so one `pull` + `up -d` updates everything:
+
+| Path | Contents |
+|---|---|
+| `~/docker/services/docker-compose.yml` | Main file: `api` (`poketeamdex_api`) and other services; starts with `include: [poketeamdex/docker-compose.yml]` |
+| `~/docker/services/poketeamdex/docker-compose.yml` | Only the `poketeamdex_sprites` service |
+| `~/docker/services/poketeamdex/.env` | `SPRITES_*` settings (also the API's `env_file`) |
+| `~/docker/services/poketeamdex/sprites/` | `SPRITES_DATA_DIR` |
+
+An included file keeps its own folder as its base, so its `.env` and relative paths still
+resolve from `poketeamdex/`.
+
+The API and the sprite service share the external network `poketeamdex` (create it once with
+`docker network create poketeamdex`). Both files reference it **by name**, never as `default`:
+a `default:` override in the included file would replace the main project's default network
+for every service in it.
+
+```yaml
+# poketeamdex/docker-compose.yml
+services:
+  poketeamdex_sprites:
+    # …same image, ports, environment and volume as docker-compose.prod.yml…
+    networks:
+      - poketeamdex
+networks:
+  poketeamdex:
+    external: true
+
+# main docker-compose.yml: api service
+    networks:
+      - default        # keep: listing networks removes the implicit default
+      - poketeamdex
+# …and under the top-level networks:
+  poketeamdex:
+    external: true
+```
+
+In this layout the API reaches the service at `http://poketeamdex_sprites:8010` (the service
+name), not `http://sprites:8010`. Check from the API container:
+
+```bash
+docker exec poketeamdex_api python -c "import urllib.request; print(urllib.request.urlopen('http://poketeamdex_sprites:8010/health').status)"   # 200
+```
+
+Run `docker compose` for the sprite service from `~/docker/services` only. Running it inside
+`poketeamdex/` while the include is in place starts a second project that fights over the
+`poketeamdex_sprites` container name. To run the sprites file on its own again, remove the
+`include:` lines first.
 
 ### Install / update (server)
 
@@ -277,11 +342,13 @@ the API can reach it at `http://sprites:8010`.
 `ghcr.io/kwasiasante/poketeamdex-sprites:latest` whenever `sprites/**` changes on `main`.
 
 ```bash
-cd ~/docker/services/poketeamdex
-# copy the updated docker-compose.prod.yml here (once, or when it changes)
-docker compose pull sprites && docker compose up -d sprites
+cd ~/docker/services
+docker compose pull poketeamdex_sprites && docker compose up -d poketeamdex_sprites
+# or update everything: docker compose pull && docker compose up -d
 curl -s http://localhost:8010/health      # {"status":"ok","files_dir":true}
 ```
+
+With the single-file `docker-compose.prod.yml` layout, the service name is `sprites` instead.
 
 ### Reverse proxy
 
@@ -307,13 +374,14 @@ replaces DuckDNS, change the site address and `SPRITES_PUBLIC_BASE_URL`.
 Imports run inside the container and write to `SPRITES_DATA_DIR`. They are not scheduled; run
 them by hand when you want upstream changes.
 
+The commands use the container name, so they work from any folder and in either layout.
+
 ```bash
-cd ~/docker/services/poketeamdex
-docker compose exec sprites python -m app.importers import --all   # git sources (#354) + Showdown (#355)
-                                                                    # + PokéAPI names, then rebuilds the index (#356)
-docker compose exec sprites python -m app.importers import showdown # one source
-docker compose exec sprites python -m app.importers status          # revision + file count per source
-docker compose exec sprites python -m app.importers prune           # by hand; imports already do it (below)
+docker exec poketeamdex_sprites python -m app.importers import --all   # git sources (#354) + Showdown (#355)
+                                                                        # + PokéAPI names, then rebuilds the index (#356)
+docker exec poketeamdex_sprites python -m app.importers import showdown # one source
+docker exec poketeamdex_sprites python -m app.importers status          # revision + file count per source
+docker exec poketeamdex_sprites python -m app.importers prune           # by hand; imports already do it (below)
 ```
 
 The first `--all` downloads about 6 GB: 5.4 GB from PokeAPI and 540 MB (19k files) from Showdown.
@@ -347,10 +415,10 @@ needs the `pokeapi-data` source (PokéAPI's name tables, ~170 KB), which `import
 until that's imported, imports print a warning and skip the index.
 
 ```bash
-docker compose exec sprites python -m app.index unmatched   # files no name was found for (should be 0)
-docker compose exec sprites python -m app.index coverage    # species missing an icon/front/HOME/artwork
-docker compose exec sprites python -m app.index show garchomp-mega-z
-docker compose exec sprites python -m app.index build       # rebuild by hand
+docker exec poketeamdex_sprites python -m app.index unmatched   # files no name was found for (should be 0)
+docker exec poketeamdex_sprites python -m app.index coverage    # species missing an icon/front/HOME/artwork
+docker exec poketeamdex_sprites python -m app.index show garchomp-mega-z
+docker exec poketeamdex_sprites python -m app.index build       # rebuild by hand
 ```
 
 If `unmatched` lists files after an upstream update (a new form, a renamed file, a new CAP
