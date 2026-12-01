@@ -4,6 +4,10 @@ services:
     container_name: poketeamdex_api
     restart: unless-stopped
     env_file: .env.prod
+    environment:
+      # Sprite URLs from the sprite service (#358). Set SPRITE_SERVICE_URL= (empty)
+      # in .env to use upstream URLs only; another name/port if sprites runs elsewhere.
+      SPRITE_SERVICE_URL: ${SPRITE_SERVICE_URL-http://sprites:8010}
     ports:
       - "8000:8000"
     command: sh /app/start.sh

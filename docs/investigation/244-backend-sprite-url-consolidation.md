@@ -231,6 +231,16 @@ Protected by app-level auth (an admin secret, like the API's `X-Admin-Secret`), 
 - Flutter image widgets that walk a list of URLs (`FallbackNetworkImage`) add the upstream GitHub URL after the self-hosted one when they differ, so a broken self-hosted file still falls through.
 - The Dart mirror is unchanged and still builds upstream URLs (§2.5).
 
+**Built in #358:**
+- **Per response, not cached:** the sprite URLs are swapped in on every response instead of being stored in the 7-day `/resolved` cache, which keeps the URLs the backend builds itself.
+  - One `POST /v1/resolve` per response covers the Pokémon, its varieties and its forms, with the request's own gen. No gen and gen 9 share a cache row but not their sprites.
+  - Preference changes and imports show up on the next request, and rollout needs no cache flush. This supersedes §3 Q6's flush, though #357's flush still runs and is harmless.
+- **Outages:** stopping the `sprites` container switches the next response to upstream URLs. The client waits at most 2 s, then skips the service for 30 s; both the failure and the recovery are logged once.
+- **Upstream copy:** in Flutter, a self-hosted `/files/<source>/<revision>/<path>` URL maps to the same file at the same commit on GitHub (raw.githubusercontent accepts the 12-character revision), or to the file on Showdown.
+- **Widgets:** `FallbackNetworkImage` adds the upstream copy after every self-hosted URL. The Pokémon image widgets that bypassed it now go through it too: `PokemonSprite`, the detail screen's form and variety images, the cosmetic form header, the form picker and the placeholder screen.
+- **Host down:** after one failed self-hosted image, upstream copies go first for 60 s, so a full server outage doesn't cost a connect timeout per image.
+- **Icon scale:** `iconSourceOf` recognises the self-hosted box-icon paths. koenig's menu icons, which the chooser uses for Legends Z-A Megas and a few forms, are a box icon on a 68×68 canvas with 12 padding rows on top. All 6,861 non-bonus koenig icons were checked; the rows are dropped, and they're drawn exactly like box icons.
+
 ---
 
 ## 5. Risks

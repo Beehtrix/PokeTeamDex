@@ -32,6 +32,8 @@ services:
       PS_DATA_DIR: /app/shared/ps_data
       SHARED_DIR: /app/shared
       NOTIFY_UPDATE_SECRET: dev-admin-secret
+      # Sprite URLs from the sprite service below (#358); empty = upstream URLs.
+      SPRITE_SERVICE_URL: ${SPRITE_SERVICE_URL-http://sprites:8010}
     depends_on:
       db:
         condition: service_healthy

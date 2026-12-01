@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:poke_team_dex/features/pokedex/providers/pokemon_detail_provider.dart';
+import 'package:poke_team_dex/shared/widgets/fallback_network_image.dart';
 import 'package:poke_team_dex/utils/app_logger.dart';
 
 /// Bottom-sheet form picker.
@@ -146,11 +146,11 @@ class FormOptionTile extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (spriteUrl != null)
-              CachedNetworkImage(
-                imageUrl: spriteUrl,
+              FallbackNetworkImage(
+                urls: [spriteUrl],
                 height: 56,
                 width: 56,
-                errorWidget: (_, _, _) => const SizedBox(
+                errorWidget: (_) => const SizedBox(
                   height: 56,
                   width: 56,
                   child: Icon(Icons.catching_pokemon, color: Colors.grey),

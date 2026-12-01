@@ -21,8 +21,10 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.pokemon_resolved import PokemonResolved
 from app.services.learnset_service import LearnsetService
+from app.services.sprite_service import SpriteServiceClient
 from app.schemas.pokemon_resolved import (
     AbilityInfo,
     EventMove,
@@ -390,6 +392,10 @@ class PokemonResolverService:
         self._pokeapi_semaphore = asyncio.Semaphore(20)
         self._smogon_http = httpx.AsyncClient(
             timeout=30.0, limits=httpx.Limits(max_connections=20)
+        )
+        # Self-hosted sprite service (#358); disabled when the URL is empty.
+        self._sprites = SpriteServiceClient(
+            settings.sprite_service_url, settings.sprite_service_timeout
         )
 
     # ------------------------------------------------------------------
@@ -1192,6 +1198,31 @@ class PokemonResolverService:
         return response
 
     # ------------------------------------------------------------------
+    # Sprite service overlay (#358)
+    # ------------------------------------------------------------------
+
+    async def _with_sprite_service(
+        self, response: PokemonResolvedResponse, gen: int | None
+    ) -> PokemonResolvedResponse:
+        """Replace the response's sprite URLs with the sprite service's
+        choices: the Pokémon's own, and its varieties' and forms'. One batch
+        call; unchanged when the service is off or unreachable.
+
+        ``gen`` is the request's gen, not the cache's: no gen (the Pokédex)
+        and gen 9 share a cache row, but not their sprites."""
+        keys = [response.name, *(v.name for v in response.varieties), *(f.name for f in response.forms)]
+        chosen = await self._sprites.resolve(keys, gen)
+        if not chosen:
+            return response
+        update: dict = {
+            "varieties": _overlay_varieties(response.varieties, chosen),
+            "forms": _overlay_forms(response.forms, chosen),
+        }
+        if chosen.get(response.name) is not None:
+            update["sprite_urls"] = chosen[response.name]
+        return response.model_copy(update=update)
+
+    # ------------------------------------------------------------------
     # Main resolution
     # ------------------------------------------------------------------
 
@@ -1199,6 +1230,18 @@ class PokemonResolverService:
         self, pokemon_id: int, gen: int | None, includes: list[str], db: AsyncSession,
         base_url: str = "",
     ) -> PokemonResolvedResponse:
+        """Resolved data for one Pokémon, with sprite URLs from the sprite
+        service when it's configured and reachable (#358)."""
+        response = await self._resolve_data(pokemon_id, gen, includes, db, base_url)
+        return await self._with_sprite_service(response, gen)
+
+    async def _resolve_data(
+        self, pokemon_id: int, gen: int | None, includes: list[str], db: AsyncSession,
+        base_url: str = "",
+    ) -> PokemonResolvedResponse:
+        """Cached (or freshly fetched) data, sprite URLs as the builders made
+        them. The cache never holds sprite-service URLs: they're overlaid per
+        response, so a preference change or an outage shows up immediately."""
         # gen=None means "no specific gen requested" — use gen 9 accuracy for
         # types/stats but skip versioned game sprites (use plain root sprites instead).
         data_gen = gen if gen is not None else 9
@@ -1516,20 +1559,24 @@ class PokemonResolverService:
         )
         row = result.scalar_one_or_none()
         if row:
-            return VarietiesResponse(
+            response = VarietiesResponse(
                 pokemon_id=pokemon_id,
                 gen=gen,
                 name=row.data.get("name", ""),
                 varieties=row.data.get("varieties", []),
             )
-
-        full = await self.resolve(pokemon_id, gen, ["varieties", "forms"], db, base_url)
-        return VarietiesResponse(
-            pokemon_id=pokemon_id,
-            gen=gen,
-            name=full.name,
-            varieties=full.varieties,
-        )
+        else:
+            full = await self._resolve_data(pokemon_id, gen, ["varieties", "forms"], db, base_url)
+            response = VarietiesResponse(
+                pokemon_id=pokemon_id,
+                gen=gen,
+                name=full.name,
+                varieties=full.varieties,
+            )
+        chosen = await self._sprites.resolve([v.name for v in response.varieties], gen)
+        if not chosen:
+            return response
+        return response.model_copy(update={"varieties": _overlay_varieties(response.varieties, chosen)})
 
     async def resolve_smogon(
         self, name_or_id: str, gen: int | None, db: AsyncSession, base_url: str = ""
@@ -1566,7 +1613,7 @@ class PokemonResolverService:
                 smogon_analyses=filtered,
             )
 
-        full = await self.resolve(pokemon_id, db_gen, ["smogon"], db, base_url)
+        full = await self._resolve_data(pokemon_id, db_gen, ["smogon"], db, base_url)
         filtered = self._filter_smogon_by_gen(full.smogon_analyses, gen)
         return SmogonResponse(
             pokemon_id=pokemon_id,
@@ -1592,27 +1639,31 @@ class PokemonResolverService:
         )
         row = result.scalar_one_or_none()
         if row:
-            return FormsResponse(
+            response = FormsResponse(
                 pokemon_id=pokemon_id,
                 gen=gen,
                 name=row.data.get("name", ""),
                 forms=row.data.get("forms", []),
             )
-
-        full = await self.resolve(pokemon_id, gen, ["varieties", "forms"], db, base_url)
-        return FormsResponse(
-            pokemon_id=pokemon_id,
-            gen=gen,
-            name=full.name,
-            forms=full.forms,
-        )
+        else:
+            full = await self._resolve_data(pokemon_id, gen, ["varieties", "forms"], db, base_url)
+            response = FormsResponse(
+                pokemon_id=pokemon_id,
+                gen=gen,
+                name=full.name,
+                forms=full.forms,
+            )
+        chosen = await self._sprites.resolve([f.name for f in response.forms], gen)
+        if not chosen:
+            return response
+        return response.model_copy(update={"forms": _overlay_forms(response.forms, chosen)})
 
     async def resolve_moves(
         self, name_or_id: str, gen: int | None, db: AsyncSession, base_url: str = ""
     ) -> "MovesResponse":
         from app.schemas.pokemon_resolved import MovesResponse, MoveSummary
         pokemon_id = await self._resolve_name_or_id(name_or_id)
-        full = await self.resolve(pokemon_id, gen, ["moves"], db, base_url)
+        full = await self._resolve_data(pokemon_id, gen, ["moves"], db, base_url)
 
         if gen is not None:
             # Supplements already merged into full.moves[gen] by resolve().
@@ -1664,7 +1715,7 @@ class PokemonResolverService:
                 flavor_text_entries=entries,
             )
 
-        full = await self.resolve(pokemon_id, 9, ["flavor"], db, base_url)
+        full = await self._resolve_data(pokemon_id, 9, ["flavor"], db, base_url)
         filtered = (
             [e for e in full.flavor_text_entries if e.language == lang]
             if lang else full.flavor_text_entries
@@ -1705,6 +1756,36 @@ def _smogon_display_name(pokeapi_pokemon_name: str, english_species_name: str) -
     if pokeapi_pokemon_name == species_slug or pokeapi_pokemon_name == species_slug.replace("-", ""):
         return english_species_name
     return "-".join(w.title() for w in pokeapi_pokemon_name.split("-"))
+
+
+def _overlay_varieties(
+    varieties: list[VarietyData], chosen: dict[str, SpriteUrlsFull | None]
+) -> list[VarietyData]:
+    """Full varieties get the service's URLs; slim ones (no sprite_urls)
+    stay slim. A variety the service doesn't know keeps its own."""
+    return [
+        v.model_copy(update={"sprite_urls": chosen[v.name]})
+        if v.sprite_urls is not None and chosen.get(v.name) is not None else v
+        for v in varieties
+    ]
+
+
+def _overlay_forms(
+    forms: list[FormData], chosen: dict[str, SpriteUrlsFull | None]
+) -> list[FormData]:
+    """Forms get the service's URLs, and front_sprite_url (the slim
+    response's pixel sprite) becomes its game_front, else its HOME image."""
+    out = []
+    for f in forms:
+        urls = chosen.get(f.name)
+        if urls is None:
+            out.append(f)
+            continue
+        update: dict = {"front_sprite_url": urls.game_front or urls.home or f.front_sprite_url}
+        if f.sprite_urls is not None:
+            update["sprite_urls"] = urls
+        out.append(f.model_copy(update=update))
+    return out
 
 
 pokemon_resolver_service = PokemonResolverService()

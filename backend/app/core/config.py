@@ -27,5 +27,12 @@ class Settings(BaseSettings):
     # Empty = derive from the incoming request (fine for local dev).
     public_base_url: str = ""
 
+    # Self-hosted sprite service (#244, #358), e.g. http://sprites:8010 inside
+    # the compose network. When set, /resolved, /varieties and /forms take
+    # their SpriteUrlsFull from it on every response. Empty, or the service
+    # unreachable → the resolver's own upstream URLs (logged).
+    sprite_service_url: str = ""
+    sprite_service_timeout: float = 2.0
+
 
 settings = Settings()

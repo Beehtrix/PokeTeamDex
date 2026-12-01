@@ -150,16 +150,28 @@ enum IconSource {
   /// 68×68 canvas, so it's drawn at box-icon pixel scale, not fitted.
   swshIcon,
 
+  /// koenig menu icon (sprite service, #358): the box icon's pixel scale on a
+  /// 68×68 canvas whose top 12 rows are padding (art bottom-aligned, as on
+  /// PokeSprite's 68×56). Dropping those rows makes it a box icon.
+  koenigIcon,
+
   /// Anything else (front sprites, Scarlet/Violet renders, gen VII icons):
   /// no shared pixel scale, so it's cropped and fitted to a typical icon size.
   other,
 }
 
-/// Classifies [url] for scale normalisation; see [IconSource].
+/// Classifies [url] for scale normalisation; see [IconSource]. Knows both the
+/// upstream URLs and the sprite service's `/files/<source>/…` copies (#358).
 IconSource iconSourceOf(String url) {
   if (url.contains('/msikma/pokesprite/') ||
-      url.contains('/bamq/pokemon-sprites/')) {
+      url.contains('/bamq/pokemon-sprites/') ||
+      url.contains('/files/pokesprite/') ||
+      url.contains('/files/bamq/')) {
     return IconSource.boxIcon;
+  }
+  if (url.contains('/koenigderluegner/pokemon-sprites/') ||
+      url.contains('/files/koenig/')) {
+    return IconSource.koenigIcon;
   }
   if (url.contains('/versions/generation-viii/sword-shield/icons/')) {
     return IconSource.swshIcon;

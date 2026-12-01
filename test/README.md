@@ -58,7 +58,7 @@ Pure logic tests — no Flutter, no Drift, no network.
 | `sprite_resolver_test.dart` | — | Thin-wrapper passthrough to `PokemonDataResolver` |
 | `resolved_pokemon_provider_test.dart` | — | `resolvedPokemonProvider` — Hive cache → backend → PokéAPI fallback ordering |
 | `linkable_slots_provider_test.dart` | 4 | `linkableSlotsProvider` — regional-form (Alolan/Galarian/etc.) cross-species matching by suffix, single-form branch fallback, plain same-species linking |
-| `icon_scale_test.dart` | 10 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / other); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts |
+| `icon_scale_test.dart` | 13 | Icon scale normalisation (#231, #333): `opaqueBounds()` alpha bounding box used to crop icon padding; `iconSourceOf()` classification (box icon / Sword/Shield / koenig / other, upstream and self-hosted #358); `IconLayout.destinationSize()` for fill, relative-fallback and Sword/Shield pixel-scale layouts; `IconLayout.cropTop` turning a koenig icon into a box icon |
 
 ---
 
@@ -107,6 +107,7 @@ Tests for the Flutter-side backend-resolved Pokémon data layer (see [`lib/servi
 |------|---------------|
 | `models_test.dart` | `AbilityInfo`, `MoveLearnDetail`, `MoveSummary`, `SpriteUrlsFull`, `PokemonResolvedBackendResponse` JSON parsing and `toPokemonEntry()`/`toPokemonSpeciesEntry()`/`toCosmeticForms()` conversion |
 | `pokemon_backend_repository_test.dart` | HTTP calls to `GET /pokemon/{id}/resolved` and sub-endpoints |
+| `self_hosted_sprites_test.dart` | Sprite service URLs (#358): `upstreamSpriteUrl()` for each git source (same commit) and Showdown, relative URLs, non-self-hosted URLs; `withUpstreamFallbacks()` order, upstream first while `SpriteHostHealth` has the host down and back after the cooldown |
 | `sprite_url_builder_icon_test.dart` | Icon URL selection after the upstream removal of `generation-viii/icons` (#327): `iconUrlCandidates()` folder chain (incl. legacy-URL rewrite and `female/`), `buildIconUrl()`, `apiIconUrl()` preference order; box icons (#332): `BoxIconMap` lookup, priority over the PokéAPI icon for base/Mega/G-Max/variety/Gen 9/form-entry cosmetic, PokéAPI fallback for uncovered names (Z-A Mega, Unown-B); shiny/female box icons (#334): `BoxIconMap` variants, `iconShiny`/`iconFemale`/`iconFemaleShiny` from the map, PokéAPI female ignored for covered names, uncovered names keep PokéAPI female + shiny front sprite, form-entry shiny |
 | `resolved_pokemon_provider_test.dart` | `resolvedPokemonProvider` overriding `pokemonResolvedCacheProvider`/`pokemonBackendRepositoryProvider` to exercise the PokéAPI fallback path without Hive or a live backend |
 
