@@ -20,6 +20,13 @@ services:
       - "8010:8010"
     environment:
       PUBLIC_BASE_URL: ${SPRITES_PUBLIC_BASE_URL:-https://sprites.poketeamdex.duckdns.org}
+      # Admin endpoints (/v1/admin, #357) are disabled (403) until this is set.
+      ADMIN_SECRET: ${SPRITES_ADMIN_SECRET:-}
+      # Preference changes and imports flush the API's /resolved cache.
+      BACKEND_URL: ${SPRITES_BACKEND_URL:-http://api:8000}
+      BACKEND_ADMIN_SECRET: ${SPRITES_BACKEND_ADMIN_SECRET:-${NOTIFY_UPDATE_SECRET:-}}
+      # Optional: imports post started / finished / error messages here.
+      DISCORD_WEBHOOK_URL: ${SPRITES_DISCORD_WEBHOOK_URL:-}
     volumes:
       # Host folder holding the images. Move the data to another drive by
       # changing SPRITES_DATA_DIR; the container always sees it at /data.

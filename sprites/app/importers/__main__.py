@@ -24,8 +24,8 @@ from app.config import Settings
 from app.importers import git_import, showdown_import
 from app.importers.common import SourceImportError
 from app.importers.revisions import RevisionStore
+from app.importers.run import resolve_names, run_imports
 from app.importers.sources import GitSource, ShowdownSource, load_sources
-from app.index.build import build_index
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
@@ -61,31 +61,16 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     if args.command == "import":
         if args.all == bool(args.sources):
             parser.error("name one or more sources, or pass --all")
-        unknown = [s for s in args.sources if s not in sources]
-        if unknown:
-            parser.error(f"unknown source(s): {', '.join(unknown)} (known: {', '.join(sources)})")
-        names = [n for n, s in sources.items() if s.enabled] if args.all else args.sources
-        failed = []
-        changed = False
-        for name in names:
-            source = sources[name]
-            importer = (showdown_import.import_showdown if isinstance(source, ShowdownSource)
-                        else git_import.import_git_source)
-            try:
-                result = importer(settings, source, force=args.force, prune=not args.no_prune, log=log)
-                changed |= result.status == "imported"
-            except SourceImportError as exc:
-                print(f"error: {exc}", file=sys.stderr)
-                failed.append(name)
-        if changed and not args.no_index:
-            # The imports themselves succeeded, so an index problem (e.g. the
-            # PokéAPI names aren't imported yet) is a warning, not a failure.
-            try:
-                build_index(settings, log=log)
-            except SourceImportError as exc:
-                print(f"warning: {exc}", file=sys.stderr)
-        if failed:
-            print(f"failed: {', '.join(failed)} (their current revisions are unchanged)", file=sys.stderr)
+        try:
+            names = resolve_names(settings, None if args.all else args.sources)
+        except ValueError as exc:
+            parser.error(str(exc))
+        result = run_imports(settings, names, force=args.force, prune=not args.no_prune,
+                             index=not args.no_index, log=log,
+                             warn=lambda msg: print(msg, file=sys.stderr))
+        if result.failed:
+            print(f"failed: {', '.join(result.failed)} (their current revisions are unchanged)",
+                  file=sys.stderr)
             return 1
         return 0
 

@@ -406,6 +406,13 @@ everything again.
 Folder choices and pins can be changed without a rebuild in `<SPRITES_DATA_DIR>/sources.toml`
 (see `sprites/README.md`).
 
+**Discord notifications (optional):** set `SPRITES_DISCORD_WEBHOOK_URL` in the `.env` next to the
+compose file to a Discord webhook URL (channel → Edit Channel → Integrations → Webhooks), then
+`docker compose up -d sprites`. Every import, from the command line or the admin API, then posts
+when it starts, once for each source that fails, and when it finishes (green, or orange with
+errors), plus a red message if the run crashes. A notification that can't be sent is a warning
+in the import's log; it never fails the import.
+
 ### Sprite index
 
 After any import that changed something, the importer rebuilds
@@ -442,6 +449,33 @@ docker compose exec sprites python -m app.lookup prefs export > preferences.yaml
 
 Until that build, `/v1/...` answers 503 asking for it. `prefs load` replaces the stored
 preferences with a YAML file (default: the image's `preferences.yaml`).
+
+### Sprite admin API
+
+`/v1/admin/...` edits preferences, exports/imports them as YAML, starts imports and lists
+unmatched files (#357). It needs its own secret: set `SPRITES_ADMIN_SECRET` in the `.env`
+next to the compose file (`openssl rand -hex 32`), then `docker compose up -d sprites`.
+Without it every admin route answers 403. Requests send it as `X-Admin-Secret`:
+
+```bash
+S=https://sprites.poketeamdex.duckdns.org; H="X-Admin-Secret: $SPRITES_ADMIN_SECRET"
+curl -H "$H" $S/v1/admin/preferences/export > preferences.yaml           # back up / review
+curl -H "$H" -X PUT --data-binary @preferences.yaml $S/v1/admin/preferences/export   # replace all
+curl -H "$H" -X PUT -H "Content-Type: application/json" \
+     -d '{"source": "pokeapi", "path": "sprites/pokemon/other/home/716-active.png"}' \
+     $S/v1/admin/pokemon/xerneas/pins/home                                # pin one file
+curl -H "$H" -X POST "$S/v1/admin/import/all"                             # import in the background
+curl -H "$H" $S/v1/admin/import                                           # its status and log
+curl -H "$H" $S/v1/admin/unmatched
+```
+
+Every change flushes the API's `/resolved` cache through `DELETE /admin/cache/pokemon`: the
+affected Pokémon for a per-Pokémon change, everything for a global change, a YAML import or an
+import that changed files. It uses `NOTIFY_UPDATE_SECRET` from the same `.env` and reaches the
+API at `http://api:8000`; when the sprite service runs in another compose project, set
+`SPRITES_BACKEND_URL` (and `SPRITES_BACKEND_ADMIN_SECRET` if that `.env` lacks
+`NOTIFY_UPDATE_SECRET`). Each response's `cache_flush` says how it went; a failed flush never
+undoes the change, and the cache expires within 7 days anyway.
 
 ---
 

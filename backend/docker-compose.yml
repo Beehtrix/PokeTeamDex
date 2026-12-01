@@ -49,6 +49,10 @@ services:
       - "8010:8010"
     environment:
       PUBLIC_BASE_URL: http://localhost:8010
+      ADMIN_SECRET: dev-sprites-admin-secret
+      BACKEND_URL: http://api:8000
+      BACKEND_ADMIN_SECRET: dev-admin-secret   # the api service's NOTIFY_UPDATE_SECRET
+      DISCORD_WEBHOOK_URL: ${SPRITES_DISCORD_WEBHOOK_URL:-}   # optional, from backend/.env
     command: uvicorn app.main:app --host 0.0.0.0 --port 8010 --reload
     volumes:
       - ../sprites:/app
