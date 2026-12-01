@@ -17,6 +17,16 @@ class Settings(BaseSettings):
     # TLS-terminating reverse proxy. Empty = relative URLs (/files/...).
     public_base_url: str = ""
 
+    # Admin endpoints (/v1/admin, #357) need this in the X-Admin-Secret
+    # header. Empty = admin endpoints disabled (403).
+    admin_secret: str = ""
+
+    # The backend whose /resolved cache is flushed after a preference change
+    # or an import (DELETE /admin/cache/pokemon), and its admin secret
+    # (NOTIFY_UPDATE_SECRET). Either empty = no flush (reported as skipped).
+    backend_url: str = ""
+    backend_admin_secret: str = ""
+
     @property
     def files_dir(self) -> Path:
         return self.data_dir / "files"

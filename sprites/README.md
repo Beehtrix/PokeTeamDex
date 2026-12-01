@@ -2,7 +2,7 @@
 
 Self-hosted Pokémon sprites and artwork for PokeTeamDex (#244). Design and task list: [`docs/investigation/244-backend-sprite-url-consolidation.md`](../docs/investigation/244-backend-sprite-url-consolidation.md).
 
-Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). Admin endpoints (#357, second PR) and the admin UI (#359) come later.
+Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). The admin API (#357) edits preferences and starts imports; the admin UI (#359) comes later.
 
 ---
 
@@ -31,6 +31,10 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/lookup/snapshot.py` | Compares the chooser with the backend's sprite URLs before #358 |
 | `app/lookup/__main__.py` | CLI: `resolve`, `prefs export/load`, `snapshot` |
 | `preferences.yaml` | The preferences, seeded from the backend's behaviour; loaded into an empty database |
+| `app/admin/api.py` | Admin API (`/v1/admin`, needs `ADMIN_SECRET`): preference edits, YAML export/import, imports, unmatched list |
+| `app/admin/jobs.py` | One background import at a time, with its log and result |
+| `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
+| `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API |
 | `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing, a trimmed copy of PokéAPI's CSVs and `resolved_snapshot.json` (the backend's sprite URLs, from `scripts/capture_sprite_snapshot.py`) |
 | `Dockerfile` | Image `ghcr.io/kwasiasante/poketeamdex-sprites`; build context is the repo root |
 
@@ -45,6 +49,24 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `GET /v1/pokemon/{key}/assets` | Every indexed file for the key, grouped by source and kind, bonus art included |
 
 `key` is a PokéAPI Pokémon or form name. The lookup endpoints are public and read-only: they only return URLs of files `/files` already serves. They answer 503 until an index has been built.
+
+### Admin API
+
+Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET`; with `ADMIN_SECRET` unset they all answer 403.
+
+| Route | Description |
+|-------|-------------|
+| `GET /v1/admin/preferences` | The stored preferences, in the YAML document's structure |
+| `GET` / `PUT /v1/admin/preferences/export` | The preferences as YAML / replace them all with a YAML body (422 and no change if it doesn't parse) |
+| `POST /v1/admin/preferences/reset` | Replace them with the image's `preferences.yaml` |
+| `PUT` / `DELETE /v1/admin/preferences/rules/{target}/{scope}` | A global candidate list (JSON list body), e.g. `.../rules/icon_shiny/any` |
+| `PUT` / `DELETE /v1/admin/pokemon/{key}/rules/{target}/{scope}` | One Pokémon's own list |
+| `PUT` / `DELETE /v1/admin/pokemon/{key}/pins/{field}?gen=` | Pin a file (`{"source", "path", "note"}`; it must be in the index), for every gen or one |
+| `GET /v1/admin/unmatched?source=&known=` | Files with no PokéAPI name (`known=true`: the expected extras) |
+| `POST /v1/admin/import/{source}?force=` | Start an import of one source or `all` in the background (202; 409 while one runs) |
+| `GET /v1/admin/import` | The running or last import: status, result, log (last 500 lines) |
+
+Each change flushes the backend's `/resolved` cache (`DELETE /admin/cache/pokemon` with `BACKEND_ADMIN_SECRET`): the key's Pokémon and its species' default Pokémon for a per-Pokémon change, everything for a global change, a YAML import, a reset or an import that changed files. The response's `cache_flush` reports it (`ok (…)`, `skipped: …`, `failed: …`); a failed flush doesn't undo the change.
 
 File paths include the source revision (`files/<source>/<revision>/…`, from #354), so a URL never changes meaning and can be cached forever.
 
@@ -205,10 +227,13 @@ Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and sh
 |----------|---------|-------------|
 | `DATA_DIR` | `/data` | Data root inside the container. Images live in `<DATA_DIR>/files`. |
 | `PUBLIC_BASE_URL` | empty | Public scheme + host, e.g. `https://sprites.poketeamdex.duckdns.org`. Public file URLs are built from this, never from the request, so they're correct behind any TLS-terminating proxy. Empty = relative `/files/…` URLs. |
+| `ADMIN_SECRET` | empty | `X-Admin-Secret` for `/v1/admin`. Empty = admin endpoints disabled (403). Compose: `SPRITES_ADMIN_SECRET`. |
+| `BACKEND_URL` | empty | The API whose `/resolved` cache is flushed after a change (compose: `http://api:8000`). Empty = no flush. |
+| `BACKEND_ADMIN_SECRET` | empty | The API's `NOTIFY_UPDATE_SECRET`, for that flush. Empty = no flush. |
 
 ## Proxy-agnostic by design
 
-The service serves its own files and builds its own public URLs. A reverse proxy (Caddy, nginx, Traefik, a tunnel, …) only needs to forward the hostname to port `8010`; nothing in the repo depends on which proxy is used. The lookup API is public and read-only; admin endpoints (later tasks) authenticate in the app, not in the proxy.
+The service serves its own files and builds its own public URLs. A reverse proxy (Caddy, nginx, Traefik, a tunnel, …) only needs to forward the hostname to port `8010`; nothing in the repo depends on which proxy is used. The lookup API is public and read-only; the admin API authenticates in the app (`ADMIN_SECRET`), not in the proxy.
 
 ## Local development
 

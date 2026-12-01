@@ -205,6 +205,11 @@ The matching key is **the PokéAPI name** (the same key the icon map uses since 
 - **Backend cache bug found:** `/resolved` stores "no gen" and gen 9 in one cache row, though their `game_front` differs, so whichever is asked first decides both (#376).
 - **Unown HOME:** `home/201.png` and `home/201-a.png` turned out to be the same file (form A), so that pin changes no picture.
 
+**Built in #357 (second PR: admin API):**
+- **Own secret:** `/v1/admin` checks `X-Admin-Secret` against `ADMIN_SECRET` (compose: `SPRITES_ADMIN_SECRET`), separate from the backend's `NOTIFY_UPDATE_SECRET`, which the service only uses to flush the backend cache. No secret = admin disabled.
+- **Imports run in the background:** `POST /v1/admin/import/{source}` returns 202; `GET /v1/admin/import` shows status, result and log. One at a time (409 otherwise). The CLI and the API share one import runner.
+- **Cache flush:** per-Pokémon changes evict the key's Pokémon and its species' default Pokémon (the backend caches a species with its varieties and forms); global changes, YAML imports and imports that changed files evict everything.
+
 ### 4.5 Admin UI
 
 Server-rendered pages (Jinja2 + HTMX) in the sprite-service container. No separate frontend build, and every action goes through the same API.

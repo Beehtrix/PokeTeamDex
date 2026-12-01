@@ -193,11 +193,37 @@ def _rule_table(raw: Any, where: str) -> dict[str, dict[str, list[Candidate]]]:
     return out
 
 
+def parse_candidates(raw: Any, where: str = "candidates") -> list[Candidate]:
+    """A list of candidates as JSON/YAML (the admin API's request body)."""
+    if not isinstance(raw, list):
+        raise PreferenceError(f"{where}: expected a list of candidates")
+    return [_candidate(c, f"{where}[{i}]") for i, c in enumerate(raw)]
+
+
+def parse_pin(raw: Any, where: str = "pin") -> Pin:
+    if not isinstance(raw, dict) or set(raw) - {"field", "gen", "source", "path", "note"}:
+        raise PreferenceError(f"{where}: expected field, source, path and optional gen, note")
+    if raw.get("field") not in FIELDS:
+        raise PreferenceError(f"{where}: {raw.get('field')!r} is not a SpriteUrlsFull field")
+    if not raw.get("source") or not raw.get("path"):
+        raise PreferenceError(f"{where}: source and path are required")
+    gen = raw.get("gen", 0)
+    if not (isinstance(gen, int) and 0 <= gen <= 9):
+        raise PreferenceError(f"{where}: gen must be 1-9 (or left out for every gen)")
+    return Pin(field=raw["field"], source=raw["source"], path=raw["path"], gen=gen,
+               note=str(raw.get("note", "")))
+
+
 def from_yaml(text: str) -> Preferences:
     try:
         raw = yaml.safe_load(text) or {}
     except yaml.YAMLError as exc:
         raise PreferenceError(f"invalid YAML: {exc}") from None
+    return from_doc(raw)
+
+
+def from_doc(raw: Any) -> Preferences:
+    """Preferences from the YAML document's structure (also the admin API's JSON)."""
     if not isinstance(raw, dict):
         raise PreferenceError("preferences must be a mapping")
     unknown = set(raw) - {"version", "rules", "pokemon"}
@@ -212,20 +238,7 @@ def from_yaml(text: str) -> Preferences:
             raise PreferenceError(f"{where}: expected 'rules' and/or 'pins'")
         if entry.get("rules"):
             prefs.pokemon_rules[key] = _rule_table(entry["rules"], f"{where}.rules")
-        pins = []
-        for i, p in enumerate(entry.get("pins") or []):
-            pw = f"{where}.pins[{i}]"
-            if not isinstance(p, dict) or set(p) - {"field", "gen", "source", "path", "note"}:
-                raise PreferenceError(f"{pw}: expected field, source, path and optional gen, note")
-            if p.get("field") not in FIELDS:
-                raise PreferenceError(f"{pw}: {p.get('field')!r} is not a SpriteUrlsFull field")
-            if not p.get("source") or not p.get("path"):
-                raise PreferenceError(f"{pw}: source and path are required")
-            gen = p.get("gen", 0)
-            if not (isinstance(gen, int) and 0 <= gen <= 9):
-                raise PreferenceError(f"{pw}: gen must be 1-9 (or left out for every gen)")
-            pins.append(Pin(field=p["field"], source=p["source"], path=p["path"], gen=gen,
-                            note=str(p.get("note", ""))))
+        pins = [parse_pin(p, f"{where}.pins[{i}]") for i, p in enumerate(entry.get("pins") or [])]
         if pins:
             prefs.pins[key] = pins
     return prefs
@@ -241,6 +254,13 @@ TARGETS = SLOTS + tuple(FIELDS)
 
 
 def to_yaml(prefs: Preferences, header: str = "") -> str:
+    body = yaml.safe_dump(to_doc(prefs), sort_keys=False, allow_unicode=True,
+                          default_flow_style=None, width=120)
+    return header + body
+
+
+def to_doc(prefs: Preferences) -> dict[str, Any]:
+    """The YAML document's structure, also returned as JSON by the admin API."""
     doc: dict[str, Any] = {"version": 1, "rules": {
         t: _scopes_yaml(prefs.rules[t]) for t in TARGETS if t in prefs.rules}}
     pokemon: dict[str, Any] = {}
@@ -257,8 +277,7 @@ def to_yaml(prefs: Preferences, header: str = "") -> str:
         pokemon[key] = entry
     if pokemon:
         doc["pokemon"] = pokemon
-    body = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, default_flow_style=None, width=120)
-    return header + body
+    return doc
 
 
 # ── database ────────────────────────────────────────────────────────────────

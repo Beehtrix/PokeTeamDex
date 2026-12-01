@@ -123,7 +123,10 @@ def index_path(data_dir: Path) -> Path:
 
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, isolation_level=None)  # explicit BEGIN/COMMIT
+    # check_same_thread=False: FastAPI can open a request's connection on one
+    # worker thread and run the endpoint on another. Each connection still
+    # belongs to one request (or one CLI command) and is never shared.
+    conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)  # explicit BEGIN/COMMIT
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")

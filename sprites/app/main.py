@@ -1,8 +1,9 @@
 """PokeTeamDex sprite service (#244).
 
 Serves self-hosted Pokémon images at /files/<path>, and the lookup API at
-/v1 (#357): which file fills each SpriteUrlsFull field. The admin UI is
-added by a later #244 task.
+/v1 (#357): which file fills each SpriteUrlsFull field, and the admin API at
+/v1/admin (preferences, imports; needs ADMIN_SECRET). The admin UI is added
+by a later #244 task.
 
 Deliberately proxy-agnostic: the service serves its own files and builds
 public URLs from PUBLIC_BASE_URL, so any reverse proxy (Caddy, nginx,
@@ -15,6 +16,9 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from app.admin import backend as backend_cache
+from app.admin.api import router as admin_router
+from app.admin.jobs import ImportJobs
 from app.config import Settings
 from app.lookup.api import router as lookup_router
 
@@ -56,6 +60,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         description="Self-hosted Pokémon sprites and artwork for PokeTeamDex.",
     )
     app.state.settings = settings
+    # Flush the backend's /resolved cache: a list of Pokémon IDs, or None for all.
+    app.state.flush_cache = lambda ids: backend_cache.flush(settings, ids)
+    app.state.import_jobs = ImportJobs(settings, flush=lambda: app.state.flush_cache(None))
 
     @app.get("/health", summary="Health check", tags=["health"])
     async def health() -> dict:
@@ -63,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "files_dir": settings.files_dir.is_dir()}
 
     app.include_router(lookup_router)
+    app.include_router(admin_router)
     app.mount("/files", SpriteFiles(directory=settings.files_dir), name="files")
     return app
 
