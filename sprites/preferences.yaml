@@ -61,9 +61,13 @@ rules:
     # A Totem looks like its regular counterpart: that key's icon (PokéAPI's
     # Totem icons are copies of the base form's, so this comes first).
     - {same_as: non-totem}
-    - {source: pokeapi, game: sword-shield}
-    - {source: pokeapi, gen: 7, game: ''}
-    - {source: pokeapi, game: scarlet-violet}
+    # distinct: skip a form's icon that is a copy of its species' icon
+    # (Sword/Shield reused Single Strike's for Urshifu-Rapid-Strike and
+    # Disguised's for Mimikyu-Busted; plain Meowstic's for Mega Meowstic-F);
+    # koenig or the species' icon follow.
+    - {source: pokeapi, game: sword-shield, distinct: true}
+    - {source: pokeapi, gen: 7, game: '', distinct: true}
+    - {source: pokeapi, game: scarlet-violet, distinct: true}
     - {source: koenig, style: switch-swsh}
     - {source: koenig, style: default}
     # A form with no icon of its own looks like its species (Mimikyu-Totem,
@@ -98,16 +102,6 @@ rules:
     - {source: pokesprite, style: gen8}
     - {source: bamq}
 pokemon:
-  # Sword/Shield reuses the Disguised icon for Busted (PokéAPI's 10143.png is
-  # Disguised art); koenig has a real Busted icon. Its Totem follows via
-  # same_as: non-totem.
-  mimikyu-busted:
-    rules:
-      icon:
-        any:
-        - {source: koenig, style: switch-swsh}
-        - {source: koenig, style: default}
-        - {source: pokesprite, style: gen8, of: species}
   # Investigation §2.3: official artwork 201.png is form F; HOME 201.png and
   # 201-a.png are the same file (form A). Pinned so base Unown names form A.
   unown:

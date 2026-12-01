@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS pref_rule (
     applies_to    TEXT,  -- NULL = every key, 'pokemon' or 'forms'
     of_key        TEXT,  -- NULL = the key's own files, 'species' = its species' default Pokémon's
     same_as       TEXT,  -- 'non-totem': the field's answer for the key's non-Totem counterpart
+    distinct_only INTEGER NOT NULL DEFAULT 0,  -- skip copies of the species' default Pokémon's files
     authoritative INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (pokemon_key, slot, scope, rank)
 );

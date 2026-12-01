@@ -321,6 +321,36 @@ pokemon:
         from_yaml("rules: {icon: {any: [{same_as: non-totem, source: koenig}]}}")
 
 
+def test_distinct_skips_copies_of_the_species_file(tmp_path):
+    keys = [("urshifu-single-strike", 892, 1, 1), ("urshifu-rapid-strike", 892, 1, 0)]
+    swsh = P + "versions/generation-viii/sword-shield/icons/"
+    assets = [
+        _a("pokeapi", swsh + "892.png", "icon", ["urshifu-single-strike"], game="sword-shield"),
+        _a("pokeapi", swsh + "10191.png", "icon", ["urshifu-rapid-strike"], game="sword-shield"),
+        _a("koenig", "apps/pokemon-sprite/sprites/Urshifu-Rapid.png", "icon", ["urshifu-rapid-strike"],
+           style="default"),
+    ]
+    build_index(tmp_path, assets=assets, keys=keys)
+    conn = connect(index_path(tmp_path))
+    conn.execute("UPDATE asset SET sha256 = 'same' WHERE path LIKE '%/892.png' OR path LIKE '%/10191.png'")
+    prefs = from_yaml("""
+rules:
+  icon:
+    any:
+    - {source: pokeapi, game: sword-shield, distinct: true}
+    - {source: koenig}
+""")
+    ch = Chooser(conn, prefs)
+    # 10191.png is a copy of the species' 892.png: skipped for koenig's own
+    assert ch.choose("urshifu-rapid-strike", None)["icon"].asset.path.endswith("Urshifu-Rapid.png")
+    # the species' default Pokémon keeps its own file
+    assert ch.choose("urshifu-single-strike", None)["icon"].asset.path.endswith("/892.png")
+    # a file that differs from the species' is kept
+    conn.execute("UPDATE asset SET sha256 = 'own' WHERE path LIKE '%/10191.png'")
+    assert ch.choose("urshifu-rapid-strike", None)["icon"].asset.path.endswith("/10191.png")
+    assert from_yaml(to_yaml(prefs)) == prefs
+
+
 def test_bonus_art_is_never_chosen(chooser):
     assert _pick(chooser, "giratina-origin", "icon") == "pokesprite/pokemon-gen8/regular/giratina-origin.png"
     no_box = [a for a in chooser.assets("giratina-origin") if a.source != "pokesprite"]

@@ -19,7 +19,10 @@ key's own (a form that looks the same as it, like Mimikyu-Totem or
 Scatterbug's patterns, has no icon of its own), or ``use``s another
 field's answer, or answers the ``same_as`` the key's non-Totem counterpart
 (Mimikyu-Totem-Busted → Mimikyu-Busted, with that key's own rules; does
-nothing for a key that isn't a Totem) (``icon_shiny`` falls back to
+nothing for a key that isn't a Totem). With ``distinct``, a file that is a
+byte-for-byte copy of one of the species' default Pokémon's files is
+skipped: Sword/Shield reused the base icon for Urshifu-Rapid-Strike and
+Mimikyu-Busted, so PokéAPI's icons for them show the wrong look (``icon_shiny`` falls back to
 ``game_front_shiny``). ``authoritative`` stops the search when the source
 has the Pokémon at all, even if not in the wanted shiny/female variant: the
 box-icon map's female icons are the only ones used for the Pokémon it
@@ -75,6 +78,7 @@ class Candidate:
     applies_to: str | None = None  # None: every key; "pokemon" or "forms" only
     of: str | None = None  # None: the key's own files; "species": its species' default Pokémon's
     same_as: str | None = None  # "non-totem": the counterpart's answer for the field
+    distinct: bool = False  # skip copies of the species' default Pokémon's files
     authoritative: bool = False
 
     def to_yaml(self) -> dict[str, Any]:
@@ -87,6 +91,8 @@ class Candidate:
             out["for"] = self.applies_to
         if self.of:
             out["of"] = self.of
+        if self.distinct:
+            out["distinct"] = True
         if self.authoritative:
             out["authoritative"] = True
         return out
@@ -141,7 +147,7 @@ def _candidate(raw: Any, where: str) -> Candidate:
     if not isinstance(raw, dict):
         raise PreferenceError(f"{where}: a candidate must be a mapping, got {raw!r}")
     unknown = set(raw) - {"source", "kind", "gen", "game", "style", "use", "same_as", "for", "of",
-                          "authoritative"}
+                          "distinct", "authoritative"}
     if unknown:
         raise PreferenceError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}")
     if sum(k in raw for k in ("source", "use", "same_as")) != 1:
@@ -162,6 +168,7 @@ def _candidate(raw: Any, where: str) -> Candidate:
     return Candidate(source=raw.get("source"), kind=raw.get("kind"), gen=raw.get("gen"),
                      game=raw.get("game"), style=raw.get("style"), use=raw.get("use"),
                      applies_to=raw.get("for"), of=raw.get("of"), same_as=raw.get("same_as"),
+                     distinct=bool(raw.get("distinct", False)),
                      authoritative=bool(raw.get("authoritative", False)))
 
 
@@ -265,14 +272,15 @@ def save(conn: sqlite3.Connection, prefs: Preferences) -> None:
             for scope, cands in scopes.items():
                 for rank, c in enumerate(cands):
                     rows.append((key, slot, scope, rank, c.source, c.kind, c.gen, c.game, c.style,
-                                 c.use, c.applies_to, c.of, c.same_as, int(c.authoritative)))
+                                 c.use, c.applies_to, c.of, c.same_as, int(c.distinct),
+                                 int(c.authoritative)))
     pins = [(key, p.field, p.gen, p.source, p.path, p.note)
             for key, ps in prefs.pins.items() for p in ps]
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM pref_rule")
         conn.execute("DELETE FROM pref_pin")
-        conn.executemany("INSERT INTO pref_rule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        conn.executemany("INSERT INTO pref_rule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
         conn.executemany("INSERT INTO pref_pin VALUES (?, ?, ?, ?, ?, ?)", pins)
         conn.execute("COMMIT")
     except BaseException:
@@ -285,7 +293,7 @@ def load(conn: sqlite3.Connection) -> Preferences:
     for r in conn.execute("SELECT * FROM pref_rule ORDER BY pokemon_key, slot, scope, rank"):
         c = Candidate(source=r["source_id"], kind=r["kind"], gen=r["gen"], game=r["game"],
                       style=r["style"], use=r["use_field"], applies_to=r["applies_to"], of=r["of_key"],
-                      same_as=r["same_as"],
+                      same_as=r["same_as"], distinct=bool(r["distinct_only"]),
                       authoritative=bool(r["authoritative"]))
         table = prefs.rules if r["pokemon_key"] == "" else prefs.pokemon_rules.setdefault(r["pokemon_key"], {})
         table.setdefault(r["slot"], {}).setdefault(r["scope"], []).append(c)

@@ -22,7 +22,7 @@ from app.config import Settings
 from app.lookup.prefs import FIELDS, Candidate, Preferences
 
 _ASSET_COLUMNS = ("a.id, a.source_id, s.revision, a.path, a.kind, a.gen, a.game, a.style, a.shiny,"
-                  " a.female, a.bonus, a.width, a.height")
+                  " a.female, a.bonus, a.width, a.height, a.sha256")
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,7 @@ class Asset:
     height: int | None
     keys: int = 1  # how many Pokémon/forms the file is indexed under
     match: str = "auto"
+    sha256: str = ""
 
     @property
     def file(self) -> str:
@@ -51,7 +52,7 @@ class Asset:
         return {"url": settings.file_url(self.file), "source": self.source, "path": self.path,
                 "kind": self.kind, "gen": self.gen, "game": self.game, "style": self.style,
                 "shiny": self.shiny, "female": self.female, "bonus": self.bonus,
-                "width": self.width, "height": self.height, "match": self.match}
+                "width": self.width, "height": self.height, "match": self.match, "sha256": self.sha256}
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ def _asset(row, keys: int = 1, match: str = "auto") -> Asset:
     return Asset(id=row["id"], source=row["source_id"], revision=row["revision"], path=row["path"],
                  kind=row["kind"], gen=row["gen"], game=row["game"], style=row["style"],
                  shiny=bool(row["shiny"]), female=bool(row["female"]), bonus=bool(row["bonus"]),
-                 width=row["width"], height=row["height"], keys=keys, match=match)
+                 width=row["width"], height=row["height"], keys=keys, match=match, sha256=row["sha256"])
 
 
 # Totems whose name doesn't say which form they're a Totem of: PokéAPI's
@@ -135,6 +136,7 @@ class Chooser:
         """Every SpriteUrlsFull field for ``key`` at ``gen`` (None: no gen)."""
         pool = [a for a in (self.assets(key) if assets is None else assets) if not a.bonus]
         species_pool: list[Asset] | None = None  # loaded on first `of: species`
+        species_shas: set[str] | None = None  # loaded on first `distinct`
         if "female" in key.split("-"):
             # The species' female art is this form's look too (PokéAPI files
             # Frillish's female HOME render under Frillish), after its own.
@@ -187,6 +189,12 @@ class Chooser:
                                  if not a.bonus),
                                 key=lambda a: (a.keys, len(a.path), a.path))
                         search = species_pool
+                    if cand.distinct:
+                        nonlocal species_shas
+                        if species_shas is None:
+                            species_shas = {a.sha256 for base in self._species_default(key)
+                                            for a in self.assets(base)}
+                        search = [a for a in search if a.sha256 not in species_shas]
                     hit = self._first(search, cand, slot, shiny, female)
                     if hit is not None:
                         result = Choice(hit, where)
