@@ -484,6 +484,17 @@ KOENIG_EGG_ID = 9999  # data.json files its egg icons under this species number
 # Name words that start a koenig cosmetic extra: <Pokémon>-Bonus-…, -GO-…, -Extra-…
 _KOENIG_MARKERS = ("Bonus", "GO", "Extra", "Anime")
 
+# koenig's Switch-style (Let's Go, Sword/Shield) icons named after a Mega
+# (Absol-Mega-Switch-LGPE, Garchomp-Megaz-Switch-SwSh, Meowstic-Mega-F-
+# Switch-SwSh) show the regular Pokémon with its Mega Stone beside it, not
+# the Mega: those games have no Mega icons. The Mega's own icon is the
+# plain name (Garchomp-Megaz, Meowstic-F-Mega).
+_KOENIG_MEGA_STONE_STYLES = ("switch-lgpe", "switch-swsh")
+
+
+def _is_mega_word(word: str) -> bool:
+    return word.lower() in ("mega", "megax", "megay", "megaz")
+
 
 @dataclass(frozen=True)
 class _KoenigIcon:
@@ -557,6 +568,15 @@ class KoenigMatcher:
             return replace(m, reason=KOENIG_EXTRAS.get(name) or KOENIG_EXTRAS[core_name], known=True)
         if marker is not None or (icon and icon.categories):
             return self._extra(m, words, marker, icon)
+
+        if style.startswith(_KOENIG_MEGA_STONE_STYLES) and any(_is_mega_word(w) for w in words):
+            # The regular Pokémon holding its Mega Stone: a bonus of that Pokémon.
+            base = [w for w in words if not _is_mega_word(w)]
+            found = self.resolver.resolve("-".join(base).lower(), KOENIG_ALIASES)
+            if found:
+                return self._checked(replace(m, keys=found.keys, female=found.female, bonus=True), icon)
+            return replace(m, reason=f"no PokéAPI name for {'-'.join(base)!r} (Mega Stone icon)",
+                           guess=self.resolver.best_guess("-".join(base)))
 
         plain = [w for w in words if w != "F"]
         if plain and plain[-1].lower() in KOENIG_BONUS_WORDS:

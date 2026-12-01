@@ -281,6 +281,20 @@ def test_koenig_names(koenig):
     assert _keys(koenig.match(KG + "Minior-Core-Blue.png")) == ("minior-blue",)
 
 
+def test_koenig_mega_stone_icons_are_the_regular_pokemon(koenig):
+    # Let's Go / Sword-Shield have no Mega icons: these show the regular
+    # Pokémon with its Mega Stone, so they're a bonus of that Pokémon.
+    for name, key in (("Garchomp-Megaz-Switch-SwSh", "garchomp"),
+                      ("Meowstic-Mega-F-Switch-SwSh-★", "meowstic-female"),
+                      ("Charizard-Megax-Switch-LGPE", "charizard")):
+        m = koenig.match(KG + name + ".png")
+        assert key in _keys(m) and m.bonus, name
+    # the plain names are the Megas themselves
+    assert _keys(koenig.match(KG + "Meowstic-F-Mega.png")) == ("meowstic-female-mega",)
+    m = koenig.match(KG + "Garchomp-Megaz.png")
+    assert _keys(m) == ("garchomp-mega-z",) and not m.bonus
+
+
 def test_koenig_extras_are_bonus_never_default(koenig):
     m = koenig.match(KG + "Pikachu-GO-Fall2019.png")
     assert m.keys == ("pikachu",) and m.bonus

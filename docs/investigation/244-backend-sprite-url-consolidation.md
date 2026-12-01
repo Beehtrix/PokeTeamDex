@@ -192,7 +192,7 @@ The matching key is **the PokéAPI name** (the same key the icon map uses since 
 
 ### 4.4 Preferences
 
-- **Global rules per scenario**, e.g. `icon` → koenig `switch-swsh` → pokesprite → bamq → pokeapi; `battle_front gen=2` → pokeapi `crystal/animated` → showdown `gen2`; `home` → pokeapi `home`.
+- **Global rules per scenario**, e.g. `icon` → pokesprite → bamq → pokeapi → koenig (default style; its Mega-named `Switch-*` icons are the regular Pokémon holding a Mega Stone, found in #357); `battle_front gen=2` → pokeapi `crystal/animated` → showdown `gen2`; `home` → pokeapi `home`.
 - **Per-Pokémon overrides:** pin an exact asset (Unown base HOME → `home/201-a.png`) or reorder sources for one Pokémon.
 - **Source of truth is the SQLite index**, so the UI can edit it. A YAML export goes into the repo at `sprites/preferences.yaml` as a reviewable, restorable snapshot. The first seed comes from the current backend behaviour, so switching over changes no sprites except deliberate fixes.
 - Saving a preference calls the backend's existing `DELETE /admin/cache/pokemon` (`?ids=` for the affected species/variety IDs, `?all=true` for a global rule), authenticated with the `X-Admin-Secret` header, so changes show up right away.

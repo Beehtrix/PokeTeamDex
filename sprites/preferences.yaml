@@ -68,7 +68,6 @@ rules:
     - {source: pokeapi, game: sword-shield, distinct: true}
     - {source: pokeapi, gen: 7, game: '', distinct: true}
     - {source: pokeapi, game: scarlet-violet, distinct: true}
-    - {source: koenig, style: switch-swsh}
     - {source: koenig, style: default}
     # A form with no icon of its own looks like its species (Mimikyu-Totem,
     # Scatterbug's patterns, Minior's meteors): the species' box icon.
@@ -82,7 +81,6 @@ rules:
     - {source: pokesprite, style: gen8}
     - {source: bamq}
     - {same_as: non-totem}
-    - {source: koenig, style: switch-swsh}
     - {source: koenig, style: default}
     - {source: pokesprite, style: gen8, of: species}
     - {source: bamq, of: species}
