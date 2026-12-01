@@ -200,8 +200,8 @@ The matching key is **the PokéAPI name** (the same key the icon map uses since 
 **Built in #357 (first PR: lookup and preferences):**
 - **Lookup API is public and read-only:** the proxy forwards the whole hostname, and the lookups only return URLs of files `/files` already serves. Admin endpoints will need the secret.
 - **Rules target a slot or one field:** `icon_shiny` and `icon_female` need different lists from `icon`. Candidates can also `use` another field (`icon_shiny` → `game_front_shiny`), be `authoritative` (the box icons' female icons only, #334), or apply only to Pokémon or only to form entries (Gen 8: PokéAPI's sprite for Pokémon, Showdown's for forms).
-- **Snapshot:** the backend's URLs for 19 species × every gen (10,688 fields), captured from a local backend with the cache emptied before each request. 0 unexplained differences. 855 of the backend's URLs are 404s today (mostly Gen 6: it builds `omegaruby-alphasapphire/`, upstream has `omega-ruby-alpha-sapphire/`), and 41 show another form (the box-icon map gives Mimikyu-Busted and Urshifu-Rapid-Strike the base form's icon); the service returns the real file or nothing.
-- **Backend cache bug found:** `/resolved` stores "no gen" and gen 9 in one cache row, though their `game_front` differs, so whichever is asked first decides both.
+- **Snapshot:** the backend's URLs for 19 species × every gen (10,688 fields), captured from a local backend with the cache emptied before each request. 0 unexplained differences. 855 of the backend's URLs are 404s today, mostly Gen 6: PokéAPI renamed `omegaruby-alphasapphire` to `omega-ruby-alpha-sapphire` and the builders still use the old name (#375). 41 name a file indexed under another form, mostly shared box icons (Mimikyu-Busted and Urshifu-Rapid-Strike use the base icon in the games too), so the picture is the same.
+- **Backend cache bug found:** `/resolved` stores "no gen" and gen 9 in one cache row, though their `game_front` differs, so whichever is asked first decides both (#376).
 - **Unown HOME:** `home/201.png` and `home/201-a.png` turned out to be the same file (form A), so that pin changes no picture.
 
 ### 4.5 Admin UI
