@@ -167,7 +167,7 @@ Per field, in order:
 1. **Pin:** an exact file (source + path) for this key and field, for one gen or every gen.
 2. **Rules:** an ordered list of candidates. The first one that matches a file wins. Lists are looked up from most to least specific: the key's own rules before the global ones, a field (`icon_shiny`) before its slot (`icon`), the gen's scope (`5`, or `none` when no gen is asked) before `any`.
 
-A candidate filters by `source` and optionally `kind` (default: the slot), `gen`, `game` and `style` (`''` matches an empty value), and can apply only `for: pokemon` (varieties) or `for: forms` (form entries). Instead it can `use` another field's answer (`icon_shiny` falls back to `game_front_shiny`). With `authoritative: true`, a source that has the key but not the wanted shiny/female variant ends the search (only the box icons' female icons are used for the Pokémon they cover, #334).
+A candidate filters by `source` and optionally `kind` (default: the slot), `gen`, `game` and `style` (`''` matches an empty value), and can apply only `for: pokemon` (varieties) or `for: forms` (form entries). With `of: species` it searches the files of the species' default Pokémon instead of the key's own: a form that looks like its species (Mimikyu-Totem, Scatterbug's patterns, Minior's meteors) has no icon of its own, and the games use the species' icon. Instead it can `use` another field's answer (`icon_shiny` falls back to `game_front_shiny`). With `authoritative: true`, a source that has the key but not the wanted shiny/female variant ends the search (only the box icons' female icons are used for the Pokémon they cover, #334).
 
 Bonus art is never chosen. When several files match, the one indexed under the fewest keys wins (`home/716-neutral.png` over `home/716.png`, which also stands for Xerneas itself). For a female Pokémon or form (`indeedee-female`), a file flagged female is its regular look, and its species' female files count too.
 
@@ -186,13 +186,15 @@ python -m app.lookup snapshot [-v]                       # compare with the back
 
 | Outcome | Fields | Meaning |
 |---|---|---|
-| same | 9,321 | Same file; only the host differs |
+| same | 9,326 | Same file; only the host differs |
 | pinned | 28 | The Unown and Xerneas fixes |
 | broken | 855 | The backend's URL is a 404 today. Mostly Gen 6 (it builds `omegaruby-alphasapphire/`, upstream renamed it `omega-ruby-alpha-sapphire/`, #375), plus versioned sprites guessed for forms that don't have them. The chooser returns the real file or nothing. |
-| otherform | 41 | The backend's file is indexed under another form. Mostly box icons the games share (Mimikyu-Busted, its Totems and Urshifu-Rapid-Strike use the base icon; PokéAPI's own icons for them are byte-identical), so the picture doesn't change; the chooser uses the file indexed under the key. Also male forms the box-icon map gives a female icon. |
+| otherform | 35 | The backend's file is indexed under another form. Mostly box icons the games share (Mimikyu-Busted, its Totems and Urshifu-Rapid-Strike use the base icon; PokéAPI's own icons for them are byte-identical), so the picture doesn't change; the chooser uses the file indexed under the key. Also male forms the box-icon map gives a female icon. |
 | filled | 405 | The backend had nothing; the chooser has a file under this exact key (Unown and Vivillon forms' shiny artwork, Pikachu caps' Showdown HOME renders) |
 | fallback | 20 | Ogerpon's female fields: the backend copied the regular file there; the chooser leaves them empty and the app falls back to the same regular file |
-| deliberate | 18 | Listed in `snapshot.py`: Gen 9 shiny sprites of forms from Scarlet/Violet instead of Showdown, and a koenig icon instead of a battle sprite for Legends Z-A Megas |
+| deliberate | 19 | Listed in `snapshot.py`: Gen 9 shiny sprites of forms from Scarlet/Violet instead of Showdown, and a koenig icon instead of a battle sprite for Legends Z-A Megas |
+
+Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and shiny icon at gen 9 (none falls back to a battle sprite or nothing): box icons first, then PokéAPI's icon folders, koenig's menu icons (the only shiny icons for forms like Mimikyu-Busted and Urshifu-Rapid-Strike, and the only icons for the Legends Z-A Megas), then the species' box icon.
 | differ | 0 | |
 
 `test_real_snapshot` runs the same check in pytest when `SPRITES_SNAPSHOT_DATA_DIR` points at a data folder with a built index.

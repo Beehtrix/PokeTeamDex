@@ -13,8 +13,11 @@ for gen N uses the ``N`` list, else ``any``; no gen uses ``none``, else
 ``any``. The first candidate that has a file for the Pokémon wins. A
 candidate filters the index by source and optionally kind, gen, game and
 style (a filter left out matches anything; ``""`` matches an empty value),
-optionally only ``for`` Pokémon (varieties) or form entries,
-or ``use``s another field's answer (``icon_shiny`` falls back to
+optionally only ``for`` Pokémon (varieties) or form entries, optionally
+looking at the files ``of`` the species' default Pokémon instead of the
+key's own (a form that looks the same as it, like Mimikyu-Totem or
+Scatterbug's patterns, has no icon of its own), or ``use``s another
+field's answer (``icon_shiny`` falls back to
 ``game_front_shiny``). ``authoritative`` stops the search when the source
 has the Pokémon at all, even if not in the wanted shiny/female variant: the
 box-icon map's female icons are the only ones used for the Pokémon it
@@ -68,6 +71,7 @@ class Candidate:
     style: str | None = None
     use: str | None = None  # another field's answer instead of a file
     applies_to: str | None = None  # None: every key; "pokemon" or "forms" only
+    of: str | None = None  # None: the key's own files; "species": its species' default Pokémon's
     authoritative: bool = False
 
     def to_yaml(self) -> dict[str, Any]:
@@ -78,6 +82,8 @@ class Candidate:
                 out[name] = value
         if self.applies_to:
             out["for"] = self.applies_to
+        if self.of:
+            out["of"] = self.of
         if self.authoritative:
             out["authoritative"] = True
         return out
@@ -131,7 +137,7 @@ class Preferences:
 def _candidate(raw: Any, where: str) -> Candidate:
     if not isinstance(raw, dict):
         raise PreferenceError(f"{where}: a candidate must be a mapping, got {raw!r}")
-    unknown = set(raw) - {"source", "kind", "gen", "game", "style", "use", "for", "authoritative"}
+    unknown = set(raw) - {"source", "kind", "gen", "game", "style", "use", "for", "of", "authoritative"}
     if unknown:
         raise PreferenceError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}")
     if ("use" in raw) == ("source" in raw):
@@ -145,9 +151,12 @@ def _candidate(raw: Any, where: str) -> Candidate:
         raise PreferenceError(f"{where}: gen must be 1-9")
     if raw.get("for") not in (None, "pokemon", "forms"):
         raise PreferenceError(f"{where}: 'for' must be 'pokemon' or 'forms'")
+    if raw.get("of") not in (None, "species"):
+        raise PreferenceError(f"{where}: 'of' must be 'species'")
     return Candidate(source=raw.get("source"), kind=raw.get("kind"), gen=raw.get("gen"),
                      game=raw.get("game"), style=raw.get("style"), use=raw.get("use"),
-                     applies_to=raw.get("for"), authoritative=bool(raw.get("authoritative", False)))
+                     applies_to=raw.get("for"), of=raw.get("of"),
+                     authoritative=bool(raw.get("authoritative", False)))
 
 
 def _rule_table(raw: Any, where: str) -> dict[str, dict[str, list[Candidate]]]:
@@ -250,14 +259,14 @@ def save(conn: sqlite3.Connection, prefs: Preferences) -> None:
             for scope, cands in scopes.items():
                 for rank, c in enumerate(cands):
                     rows.append((key, slot, scope, rank, c.source, c.kind, c.gen, c.game, c.style,
-                                 c.use, c.applies_to, int(c.authoritative)))
+                                 c.use, c.applies_to, c.of, int(c.authoritative)))
     pins = [(key, p.field, p.gen, p.source, p.path, p.note)
             for key, ps in prefs.pins.items() for p in ps]
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute("DELETE FROM pref_rule")
         conn.execute("DELETE FROM pref_pin")
-        conn.executemany("INSERT INTO pref_rule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        conn.executemany("INSERT INTO pref_rule VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
         conn.executemany("INSERT INTO pref_pin VALUES (?, ?, ?, ?, ?, ?)", pins)
         conn.execute("COMMIT")
     except BaseException:
@@ -269,7 +278,7 @@ def load(conn: sqlite3.Connection) -> Preferences:
     prefs = Preferences()
     for r in conn.execute("SELECT * FROM pref_rule ORDER BY pokemon_key, slot, scope, rank"):
         c = Candidate(source=r["source_id"], kind=r["kind"], gen=r["gen"], game=r["game"],
-                      style=r["style"], use=r["use_field"], applies_to=r["applies_to"],
+                      style=r["style"], use=r["use_field"], applies_to=r["applies_to"], of=r["of_key"],
                       authoritative=bool(r["authoritative"]))
         table = prefs.rules if r["pokemon_key"] == "" else prefs.pokemon_rules.setdefault(r["pokemon_key"], {})
         table.setdefault(r["slot"], {}).setdefault(r["scope"], []).append(c)

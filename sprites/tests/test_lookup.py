@@ -254,6 +254,30 @@ def test_female_form_uses_female_art_as_its_regular_look(chooser):
     assert choices["home"].asset.path == "sprites/pokemon/other/home/female/592.png"
 
 
+def test_of_species_falls_back_to_the_species_icon(data):
+    conn = connect(index_path(data.data_dir))
+    conn.execute("INSERT INTO asset VALUES (901, 'pokesprite', 'pokemon-gen8/regular/unown.png', 'icon',"
+                 " NULL, NULL, 'gen8', 0, 0, 0, 68, 56, 'u', 1)")
+    conn.executemany("INSERT INTO asset_key VALUES (901, ?, 'auto')", [("unown",), ("unown-a",)])
+    prefs = from_yaml("""
+rules:
+  icon:
+    any:
+    - {source: pokesprite, style: gen8}
+    - {source: pokesprite, style: gen8, of: species}
+""")
+    ch = Chooser(conn, prefs)
+    # unown-b has no icon of its own: the species' default Pokémon's
+    choice = ch.choose("unown-b", None)["icon"]
+    assert choice.asset.path == "pokemon-gen8/regular/unown.png" and choice.why == "icon.any[1]"
+    # the species' own default finds it through its own files first
+    assert ch.choose("unown", None)["icon"].why == "icon.any[0]"
+    assert ch.choose("giratina-origin", None)["icon"].asset.path.endswith("giratina-origin.png")
+    assert from_yaml(to_yaml(prefs)) == prefs
+    with pytest.raises(PreferenceError, match="'of' must be"):
+        from_yaml("rules: {icon: {any: [{source: a, of: genus}]}}")
+
+
 def test_bonus_art_is_never_chosen(chooser):
     assert _pick(chooser, "giratina-origin", "icon") == "pokesprite/pokemon-gen8/regular/giratina-origin.png"
     no_box = [a for a in chooser.assets("giratina-origin") if a.source != "pokesprite"]

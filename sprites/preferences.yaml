@@ -63,12 +63,21 @@ rules:
     - {source: pokeapi, game: scarlet-violet}
     - {source: koenig, style: switch-swsh}
     - {source: koenig, style: default}
+    # A form with no icon of its own looks like its species (Mimikyu-Totem,
+    # Scatterbug's patterns, Minior's meteors): the species' box icon.
+    - {source: pokesprite, style: gen8, of: species}
+    - {source: bamq, of: species}
     - {source: pokeapi, kind: battle_front, style: default}
-  # PokéAPI has no shiny icons: the shiny front sprite instead (#334).
+  # PokéAPI has no shiny icons: koenig's shiny menu icons, then the shiny
+  # front sprite (#334).
   icon_shiny:
     any:
     - {source: pokesprite, style: gen8}
     - {source: bamq}
+    - {source: koenig, style: switch-swsh}
+    - {source: koenig, style: default}
+    - {source: pokesprite, style: gen8, of: species}
+    - {source: bamq, of: species}
     - {use: game_front_shiny}
   # For the Pokémon the box icons cover, only their female icons: PokéAPI's
   # are mostly byte-identical to the male icon (#334).

@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS pref_rule (
     style         TEXT,
     use_field     TEXT,
     applies_to    TEXT,  -- NULL = every key, 'pokemon' or 'forms'
+    of_key        TEXT,  -- NULL = the key's own files, 'species' = its species' default Pokémon's
     authoritative INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (pokemon_key, slot, scope, rank)
 );

@@ -118,6 +118,7 @@ class Chooser:
     def choose(self, key: str, gen: int | None, assets: list[Asset] | None = None) -> dict[str, Choice | None]:
         """Every SpriteUrlsFull field for ``key`` at ``gen`` (None: no gen)."""
         pool = [a for a in (self.assets(key) if assets is None else assets) if not a.bonus]
+        species_pool: list[Asset] | None = None  # loaded on first `of: species`
         if "female" in key.split("-"):
             # The species' female art is this form's look too (PokéAPI files
             # Frillish's female HOME render under Frillish), after its own.
@@ -153,11 +154,20 @@ class Chooser:
                         continue
                     if cand.applies_to and cand.applies_to != target:
                         continue
-                    hit = self._first(pool, cand, slot, shiny, female)
+                    search = pool
+                    if cand.of == "species":
+                        nonlocal species_pool
+                        if species_pool is None:
+                            species_pool = sorted(
+                                (a for base in self._species_default(key) for a in self.assets(base)
+                                 if not a.bonus),
+                                key=lambda a: (a.keys, len(a.path), a.path))
+                        search = species_pool
+                    hit = self._first(search, cand, slot, shiny, female)
                     if hit is not None:
                         result = Choice(hit, where)
                         break
-                    if cand.authoritative and self._first(pool, cand, slot, None, None) is not None:
+                    if cand.authoritative and self._first(search, cand, slot, None, None) is not None:
                         break  # the source has this Pokémon, just not this variant
             done[name] = result
             return result
