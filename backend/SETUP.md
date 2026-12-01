@@ -479,6 +479,21 @@ undoes the change, and the cache expires within 7 days anyway. Since #358 the AP
 sprite service on every response instead of caching its URLs (next section), so sprite changes
 show on the next request whether or not the flush ran.
 
+### Sprite admin UI
+
+`https://<sprites host>/admin` is a web UI for the same admin API (#359). Sign in with your
+PokeTeamDex account: the service checks the email and password with the API's `/auth/login`, so
+it needs `BACKEND_URL` (the compose default reaches `http://api:8000`). Only emails in
+`SPRITES_ADMIN_EMAILS` (comma-separated) get in; leave it empty to turn the UI off. Set
+`SPRITES_SESSION_SECRET` (`openssl rand -hex 32`) so a restart doesn't sign you out. Then
+`docker compose up -d sprites`. The session cookie lasts 7 days, and removing an email from
+`SPRITES_ADMIN_EMAILS` signs that account out on its next request.
+
+- **Pokémon browser** (`/admin/pokemon`): search a Pokémon or form, pick Pokédex (no gen) or a
+  gen, and see every `SpriteUrlsFull` field's chosen file next to every file that could fill it,
+  grouped by source. Click a file to pin it, for every gen or the gen shown; pinned fields have
+  an Unpin button. Changes show in the app on its next request.
+
 ### API uses the sprite service
 
 With `SPRITE_SERVICE_URL` set, `/pokemon/{id}/resolved`, `/varieties` and `/forms` take their

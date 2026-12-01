@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Pokémon{% endblock %}
+{% block main %}
+<section>
+  <h1>Pokémon browser</h1>
+  <form class="search" action="/admin/pokemon" method="get">
+    <input type="search" name="q" value="{{ q }}" placeholder="Search a Pokémon or form, e.g. mimikyu or alola"
+           aria-label="Search Pokémon and forms" autocomplete="off" autofocus
+           hx-get="/admin/pokemon" hx-trigger="input changed delay:200ms, search" hx-target="#results"
+           hx-push-url="true">
+  </form>
+  <div id="results">{% include "_results.html" %}</div>
+</section>
+{% endblock %}

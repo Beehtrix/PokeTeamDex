@@ -27,6 +27,18 @@ class Settings(BaseSettings):
     backend_url: str = ""
     backend_admin_secret: str = ""
 
+    # Admin web UI (/admin, #359): who may sign in, with their PokeTeamDex
+    # account (checked through BACKEND_URL's /auth/login). Comma-separated
+    # emails; empty = nobody, the UI is disabled.
+    admin_emails: str = ""
+    # Key that signs the UI's session cookie. Empty = a random key per start,
+    # so a restart signs everyone out.
+    session_secret: str = ""
+
+    @property
+    def admin_email_set(self) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in self.admin_emails.split(",") if e.strip())
+
     # Discord webhook that imports (CLI and admin API) report to: started,
     # finished, and each error. Empty = no notifications.
     discord_webhook_url: str = ""

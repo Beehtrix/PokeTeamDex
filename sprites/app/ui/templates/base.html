@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'>
+  <title>{% block title %}Sprite admin{% endblock %} · PokeTeamDex sprites</title>
+  <link rel="stylesheet" href="/admin/static/admin.css">
+  <script src="/admin/static/htmx.min.js" defer></script>
+  <script src="/admin/static/admin.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/admin/pokemon">PokeTeamDex sprites</a>
+    {% if admin %}
+    <nav>
+      <a href="/admin/pokemon">Pokémon</a>
+    </nav>
+    <form class="signout" method="post" action="/admin/logout">
+      <span class="who">{{ admin }}</span>
+      <button type="submit" class="link">Sign out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main>{% block main %}{% endblock %}</main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

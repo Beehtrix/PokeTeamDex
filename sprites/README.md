@@ -2,7 +2,7 @@
 
 Self-hosted Pokémon sprites and artwork for PokeTeamDex (#244). Design and task list: [`docs/investigation/244-backend-sprite-url-consolidation.md`](../docs/investigation/244-backend-sprite-url-consolidation.md).
 
-Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). The admin API (#357) edits preferences and starts imports; the admin UI (#359) comes later.
+Status: serves files (#353), imports the git sources (#354) and Pokémon Showdown (#355), indexes every image by PokéAPI name (#356), and chooses a file per `SpriteUrlsFull` field from configurable preferences, served by the lookup API (#357). The admin API (#357) edits preferences and starts imports; the admin UI (#359) at `/admin` browses every Pokémon's files and pins them (its preferences, unmatched and imports pages come in later PRs).
 
 ---
 
@@ -36,6 +36,10 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
 | `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
+| `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in and the Pokémon browser. Pages only read; changes go through the admin API |
+| `app/ui/session.py` | UI sign-in through the backend's `/auth/login` + `ADMIN_EMAILS`, and the signed session cookie |
+| `app/ui/templates/` | Jinja2 pages and the htmx fragments they reload |
+| `app/ui/static/` | `admin.js` (calls the admin API), `admin.css`, and a vendored `htmx.min.js` (2.0.11; no CDN) |
 | `tests/` | pytest suite (`python -m pytest`); `tests/fixtures/` holds a trimmed real Showdown listing, a trimmed copy of PokéAPI's CSVs and `resolved_snapshot.json` (the backend's sprite URLs, from `scripts/capture_sprite_snapshot.py`) |
 | `Dockerfile` | Image `ghcr.io/kwasiasante/poketeamdex-sprites`; build context is the repo root |
 
@@ -53,7 +57,18 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 
 ### Admin API
 
-Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET`; with `ADMIN_SECRET` unset they all answer 403.
+Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `ADMIN_SECRET` unset, scripts get 403), or a signed-in admin UI session plus the UI's `X-Admin-UI: 1` header. Another site can't add that header without a CORS preflight, which the service never allows, so the session cookie alone changes nothing.
+
+### Admin UI
+
+`/admin` (#359): server-rendered pages (Jinja2 + htmx), no build step. Sign in with a PokeTeamDex account whose email is in `ADMIN_EMAILS`; the service checks it with the backend's `POST /auth/login` and `GET /auth/me` and keeps neither the password nor the token. The session is an HMAC-signed, `HttpOnly`, `SameSite=Strict` cookie (7 days) holding only the email, re-checked against `ADMIN_EMAILS` on every request. Pages send a strict Content-Security-Policy (scripts and styles from the service only).
+
+| Page | What it does |
+|------|--------------|
+| `/admin/pokemon?q=` | Search PokéAPI Pokémon and form names, with each one's icon |
+| `/admin/pokemon/{key}?gen=&species=` | Per `SpriteUrlsFull` field: the chosen file, the rule or pin behind it, and every file that could fill it, grouped by source (a gen's view lists only that gen's battle sprites). `species=true` adds the species' default Pokémon's files. Click a file to pin it (every gen, or the gen shown); Unpin removes a pin |
+
+Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flush the backend's cache like any API change.
 
 | Route | Description |
 |-------|-------------|
@@ -234,10 +249,12 @@ Beyond the snapshot, every one of the index's 1,605 keys gets a real icon and sh
 | `BACKEND_URL` | empty | The API whose `/resolved` cache is flushed after a change (compose: `http://api:8000`). Empty = no flush. |
 | `BACKEND_ADMIN_SECRET` | empty | The API's `NOTIFY_UPDATE_SECRET`, for that flush. Empty = no flush. |
 | `DISCORD_WEBHOOK_URL` | empty | Discord webhook for import notifications (started, finished, errors). Empty = none. Compose: `SPRITES_DISCORD_WEBHOOK_URL`. |
+| `ADMIN_EMAILS` | empty | PokeTeamDex accounts allowed into the admin UI, comma-separated (case-insensitive). Sign-in also needs `BACKEND_URL`. Empty = UI disabled. Compose: `SPRITES_ADMIN_EMAILS`. |
+| `SESSION_SECRET` | empty | Signs the admin UI's session cookie. Empty = a random key per start, so a restart signs everyone out. Compose: `SPRITES_SESSION_SECRET`. |
 
 ## Proxy-agnostic by design
 
-The service serves its own files and builds its own public URLs. A reverse proxy (Caddy, nginx, Traefik, a tunnel, …) only needs to forward the hostname to port `8010`; nothing in the repo depends on which proxy is used. The lookup API is public and read-only; the admin API authenticates in the app (`ADMIN_SECRET`), not in the proxy.
+The service serves its own files and builds its own public URLs. A reverse proxy (Caddy, nginx, Traefik, a tunnel, …) only needs to forward the hostname to port `8010`; nothing in the repo depends on which proxy is used. The lookup API is public and read-only; the admin API and UI authenticate in the app (`ADMIN_SECRET`, or a PokeTeamDex account in `ADMIN_EMAILS`), not in the proxy.
 
 ## Local development
 

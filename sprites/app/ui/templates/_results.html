@@ -1,0 +1,13 @@
+{% if results %}
+<ul class="results">
+  {% for r in results %}
+  <li><a href="/admin/pokemon/{{ r.key }}">
+    {% if r.icon %}<img src="{{ r.icon }}" alt="" loading="lazy" class="pixel">{% else %}<span class="noimg"></span>{% endif %}
+    <span>{{ r.key }}</span></a></li>
+  {% endfor %}
+</ul>
+{% elif q %}
+<p class="muted">No Pokémon or form name contains “{{ q }}”.</p>
+{% else %}
+<p class="muted">Type part of a PokéAPI name. Forms are separate names, such as <code>giratina-origin</code> or <code>shellos-east</code>.</p>
+{% endif %}

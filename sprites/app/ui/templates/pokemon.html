@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ key }}{% endblock %}
+{% block main %}
+<p class="crumbs"><a href="/admin/pokemon">Pokémon</a> / {{ key }}</p>
+{% include "_panel.html" %}
+<dialog id="pin-dialog">
+  <form method="dialog" class="stack" id="pin-form">
+    <h2>Pin this file</h2>
+    <div class="pin-preview"><img id="pin-img" alt=""></div>
+    <p><code id="pin-file"></code></p>
+    <p>For <strong id="pin-field"></strong> of <strong>{{ key }}</strong>.</p>
+    <fieldset id="pin-scope">
+      <legend>Applies to</legend>
+      <label><input type="radio" name="gen" value="0" checked> Every gen</label>
+      {% if gen %}<label><input type="radio" name="gen" value="{{ gen }}"> Gen {{ gen }} only</label>{% endif %}
+    </fieldset>
+    <label>Note (optional) <input type="text" name="note" maxlength="200" placeholder="Why this file"></label>
+    <p class="error" id="pin-error" hidden></p>
+    <div class="actions">
+      <button value="cancel" formnovalidate>Cancel</button>
+      <button type="submit" class="primary" id="pin-save">Pin</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

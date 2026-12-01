@@ -31,6 +31,11 @@ services:
       BACKEND_ADMIN_SECRET: ${SPRITES_BACKEND_ADMIN_SECRET:-${NOTIFY_UPDATE_SECRET:-}}
       # Optional: imports post started / finished / error messages here.
       DISCORD_WEBHOOK_URL: ${SPRITES_DISCORD_WEBHOOK_URL:-}
+      # Admin web UI (/admin, #359): PokeTeamDex accounts allowed to sign in,
+      # comma-separated. Empty = UI disabled. Sign-in goes through BACKEND_URL.
+      ADMIN_EMAILS: ${SPRITES_ADMIN_EMAILS:-}
+      # Signs the UI's session cookie; empty = a new key per start (signs everyone out).
+      SESSION_SECRET: ${SPRITES_SESSION_SECRET:-}
     volumes:
       # Host folder holding the images. Move the data to another drive by
       # changing SPRITES_DATA_DIR; the container always sees it at /data.
