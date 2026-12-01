@@ -194,6 +194,10 @@
 
 - [ ] **Showdown `gen6-shiny/` URLs 404** — `_build_showdown_sprite_url` (backend) and `_buildShowdownSpriteUrl` (Flutter) build `gen6-shiny/` URLs, a folder Showdown doesn't have; use `dex-shiny/` (or none) for Gen 6 shinies. Latent today, because the PokeAPI URL is always tried first for Gen 6 *(#369)*
 
+- [ ] **Gen 6 battle sprites 404** — PokéAPI renamed `omegaruby-alphasapphire` to `omega-ruby-alpha-sapphire` (response key and sprites folder); `_GEN_SPRITE_CONFIG[6]` (backend) and the Dart mirror in `sprite_url_builder.dart` still use the old name, so every `gen=6` `game_front*` URL is a 404. Rename, flush the resolved cache, pin with a test *(#375)*
+
+- [ ] **`/resolved` cache mixes no-gen and gen 9** — both use the cache row for gen 9 (`data_gen = gen or 9`), but no gen returns the main front sprite and gen 9 the Scarlet/Violet one; whichever is asked first decides both for 7 days. Give no-gen its own cache key *(#376)*
+
 ### Bug Fixes & Polish Applied
 
 - [x] **Gender form sprites missing in Link selection & team screen** — `InstancePickerSheet`'s slot tile and `_SlotSprite` on the teams list never checked `slot.gender`, so gender-diff species (Indeedee, Pyroar, Unfezant, …) always showed the male/default sprite; now prefers the backend's `homeFemale`/`iconFemale` fields when present, falling through to the regular sprite for the vast majority of female Pokémon with no visual difference (#273)
