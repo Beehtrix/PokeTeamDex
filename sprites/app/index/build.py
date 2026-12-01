@@ -142,15 +142,15 @@ def _write_keys(conn, names: Names) -> None:
         default_form = next((f for f in names.forms_of_pokemon.get(p.id, [])
                              if f.is_default and f.name == p.name), None)
         rows[p.name] = [p.name, p.species_id, p.id, default_form.id if default_form else None,
-                        int(p.is_default and (default_form is None or default_form.is_default))]
+                        int(p.is_default and (default_form is None or default_form.is_default)), 1]
     for f in names.forms.values():
         if f.name in rows:
             continue
         p = names.pokemon.get(f.pokemon_id)
         if p is None:
             continue
-        rows[f.name] = [f.name, p.species_id, p.id, f.id, int(p.is_default and f.is_default)]
-    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?)", rows.values())
+        rows[f.name] = [f.name, p.species_id, p.id, f.id, int(p.is_default and f.is_default), 0]
+    conn.executemany("INSERT INTO pokemon_key VALUES (?, ?, ?, ?, ?, ?)", rows.values())
 
 
 def _index_source(conn, settings: Settings, name: str, names: Names, resolver: Resolver,

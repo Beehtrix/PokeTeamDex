@@ -1,7 +1,8 @@
 """PokeTeamDex sprite service (#244).
 
-Serves self-hosted Pokémon images at /files/<path>. Importers, the index,
-the lookup API and the admin UI are added by later #244 tasks.
+Serves self-hosted Pokémon images at /files/<path>, and the lookup API at
+/v1 (#357): which file fills each SpriteUrlsFull field. The admin UI is
+added by a later #244 task.
 
 Deliberately proxy-agnostic: the service serves its own files and builds
 public URLs from PUBLIC_BASE_URL, so any reverse proxy (Caddy, nginx,
@@ -15,6 +16,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
 from app.config import Settings
+from app.lookup.api import router as lookup_router
 
 # File paths include the source revision (files/<source>/<revision>/...), so a
 # URL never changes meaning and can be cached forever by browsers and devices.
@@ -60,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """200 when the service is up and its files directory is readable."""
         return {"status": "ok", "files_dir": settings.files_dir.is_dir()}
 
+    app.include_router(lookup_router)
     app.mount("/files", SpriteFiles(directory=settings.files_dir), name="files")
     return app
 
