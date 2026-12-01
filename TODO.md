@@ -320,7 +320,7 @@
     - [x] Sprite service skeleton with self-served files (+ `https` navigation URL fix) *(#353)*
     - [x] Importers: PokeAPI/sprites, PokeSprite, bamq, koenig *(#354)*
     - [x] Showdown importer *(#355)*
-    - [ ] Index + matcher + unmatched report *(#356)*
+    - [x] Index + matcher + unmatched report *(#356)*
     - [ ] Lookup API + preferences (seeded from current behaviour; Unown/Xerneas HOME fixes) *(#357)*
     - [ ] Backend fills `SpriteUrlsFull` from the sprite service (`SPRITE_SERVICE_URL`, fallback to current builders) *(#358)*
     - [ ] Admin web UI: Pokémon browser, preferences, unmatched queue, imports *(#359)*
