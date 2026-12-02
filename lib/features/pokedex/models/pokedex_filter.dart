@@ -80,7 +80,9 @@ const Map<String, List<String>> kGameToPokedexNames = {
   'usum':     ['updated-alola'],
   // Gen 8
   'swsh':     ['galar'],
-  'bdsp':     ['updated-sinnoh'],
+  // PRD gap: PokéAPI has no updated-sinnoh; BDSP version group uses original-sinnoh
+  // (same 151 as DP). extended-sinnoh is Platinum-only.
+  'bdsp':     ['original-sinnoh'],
   'pla':      ['hisui'],
   // Gen 9
   'sv':       ['paldea'],
