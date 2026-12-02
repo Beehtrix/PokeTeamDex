@@ -35,15 +35,19 @@ docs/
 firebase.json
 postman/
 
-# Secrets and local dev config (never bake into the image)
-.env
-.env.prod
-*firebase-adminsdk*.json
+# Secrets and local dev config (never bake into the image). The build
+# context is the repo root, so patterns need **/ to reach backend/.env.
+**/.env
+**/.env.prod
+**/*firebase-adminsdk*.json
+
+# Local sprite service data (tens of GB; bind-mounted at runtime, #244)
+**/sprites-data/
 
 # Python artifacts
-__pycache__/
-*.pyc
-*.pyo
+**/__pycache__/
+**/*.pyc
+**/*.pyo
 .venv/
 venv/
 *.egg-info/
