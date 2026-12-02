@@ -198,6 +198,8 @@
 
 - [ ] **`/resolved` cache mixes no-gen and gen 9** — both use the cache row for gen 9 (`data_gen = gen or 9`), but no gen returns the main front sprite and gen 9 the Scarlet/Violet one; whichever is asked first decides both for 7 days. Give no-gen its own cache key *(#376)*
 
+- [ ] **Pokédex BDSP game filter fails** — `kGameToPokedexNames` maps `bdsp` to `updated-sinnoh`, which PokéAPI doesn't have (404), and `fetchRegionalPokedex` throws, so the Pokédex list and the slot picker's game filter error for BDSP. Use `original-sinnoh` (PokéAPI's BDSP version group) *(#384)*
+
 ### Bug Fixes & Polish Applied
 
 - [x] **Gender form sprites missing in Link selection & team screen** — `InstancePickerSheet`'s slot tile and `_SlotSprite` on the teams list never checked `slot.gender`, so gender-diff species (Indeedee, Pyroar, Unfezant, …) always showed the male/default sprite; now prefers the backend's `homeFemale`/`iconFemale` fields when present, falling through to the regular sprite for the vast majority of female Pokémon with no visual difference (#273)
