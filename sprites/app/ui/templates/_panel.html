@@ -15,10 +15,33 @@
         {% else %}<a href="/admin/pokemon/{{ key }}?{{ ('gen=' ~ gen ~ '&') if gen else '' }}species=true">Also show {{ bases|join(', ') }}’s files</a>{% endif %}
       {% endif %}
     </p>
+    {% if forms|length > 1 %}
+    <nav class="forms" id="forms" aria-label="Forms of this species">
+      {% for fm in forms %}
+      <a href="/admin/pokemon/{{ fm.key }}{{ ('?gen=' ~ gen) if gen }}" {% if fm.key == key %}aria-current="page"{% endif %} title="{{ fm.kind }}">
+        <img src="/admin/pokemon/{{ fm.key }}/icon" alt="" loading="lazy" class="pixel" width="40" height="30">{{ fm.key }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
   </header>
 
+  <div class="layout">
+  <nav class="toc" aria-label="On this page">
+    <strong>On this page</strong>
+    <ul>
+      {% if forms|length > 1 %}<li><a href="#forms">Forms</a></li>{% endif %}
+      {% if pins %}<li><a href="#pins">Pins ({{ pins|length }})</a></li>{% endif %}
+      {% for slot in slots %}
+      <li><a href="#s-{{ slot }}">{{ slot_labels[slot] }}</a>
+        <ul>{% for row in rows[slot] %}<li><a href="#f-{{ row.field }}">{{ row.variant|capitalize }}{% if row.pin %} <span class="dot" title="pinned"></span>{% endif %}</a></li>{% endfor %}</ul>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+  <div class="content">
+
   {% if pins %}
-  <section class="card pins">
+  <section class="card pins" id="pins">
     <h2>Pins</h2>
     <table>
       <thead><tr><th>Field</th><th>Gens</th><th>File</th><th>Note</th><th></th></tr></thead>
@@ -34,10 +57,10 @@
   {% endif %}
 
   {% for slot in slots %}
-  <section class="slot">
+  <section class="slot" id="s-{{ slot }}">
     <h2>{{ slot_labels[slot] }}</h2>
     {% for row in rows[slot] %}
-    <div class="row">
+    <div class="row" id="f-{{ row.field }}">
       <div class="current">
         <div class="field">{{ row.variant }} <code>{{ row.field }}</code></div>
         <div class="frame {{ 'pixel' if slot in pixel_slots }}">
@@ -73,4 +96,6 @@
     {% endfor %}
   </section>
   {% endfor %}
+  </div>
+  </div>
 </section>

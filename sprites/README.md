@@ -19,6 +19,7 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/importers/common.py` | Import errors and results, the per-source lock, revision pruning |
 | `app/importers/__main__.py` | CLI: `import`, `status`, `prune` |
 | `app/index/names.py` | PokéAPI's Pokémon, form and species names, loaded from the `pokeapi-data` CSVs |
+| `app/index/dex.py` | Generations, types and regional dex numbers for the admin UI's list filters, plus the game → regional dex table (same games as the app's Pokédex filter) |
 | `app/index/resolve.py` | `Resolver`: a source's own name (`mrmime`, `garchomp-megaz`, `indeedee-f`) → PokéAPI keys |
 | `app/index/matchers.py` | One matcher per source: folder layout → kind/gen/game/style/shiny/female, file name → keys; alias and known-extra tables |
 | `app/index/imagesize.py` | Width/height from PNG, GIF, WebP and SVG headers |
@@ -36,7 +37,8 @@ Status: serves files (#353), imports the git sources (#354) and Pokémon Showdow
 | `app/admin/backend.py` | Flushes the backend's `/resolved` cache after a change |
 | `app/importers/run.py` | Runs imports + one index rebuild; shared by the CLI and the admin API. Sends the Discord notifications. |
 | `app/notify.py` | Posts import notifications to `DISCORD_WEBHOOK_URL` (optional) |
-| `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in and the Pokémon browser. Pages only read; changes go through the admin API |
+| `app/ui/routes.py` | Admin web UI (`/admin`, #359): sign-in, the Pokémon list, the Pokémon page and the Pins page. Pages only read; changes go through the admin API |
+| `app/ui/listing.py` | The Pokémon list's filters and sorts (generation, game, type; dex number or name), and a species' forms |
 | `app/ui/session.py` | UI sign-in through the backend's `/auth/login` + `ADMIN_EMAILS`, and the signed session cookie |
 | `app/ui/templates/` | Jinja2 pages and the htmx fragments they reload |
 | `app/ui/static/` | `admin.js` (calls the admin API), `admin.css`, and a vendored `htmx.min.js` (2.0.11; no CDN) |
@@ -65,8 +67,10 @@ Every `/v1/admin` route needs `X-Admin-Secret` equal to `ADMIN_SECRET` (with `AD
 
 | Page | What it does |
 |------|--------------|
-| `/admin/pokemon?q=` | Search PokéAPI Pokémon and form names, with each one's icon |
-| `/admin/pokemon/{key}?gen=&species=` | Per `SpriteUrlsFull` field: the chosen file, the rule or pin behind it, and every file that could fill it, grouped by source (a gen's view lists only that gen's battle sprites). `species=true` adds the species' default Pokémon's files. Click a file to pin it (every gen, or the gen shown); Unpin removes a pin |
+| `/admin/pokemon?q=&gen=&game=&type=&sort=&forms=` | Every Pokémon in dex order with its icon, number and types, and the app Pokédex's filters: generation, game (its regional dex, in that dex's order; needs a generation, like the app), type, sort by dex number or name. `forms=true` adds form entries; a search (name or number) always includes them |
+| `/admin/pokemon/{key}?gen=&species=` | Per `SpriteUrlsFull` field: the chosen file, the rule or pin behind it, and every file that could fill it, grouped by source (a gen's view lists only that gen's battle sprites). A bar links every Pokémon and form of the species, and a contents panel jumps to each field. `species=true` adds the species' default Pokémon's files. Click a file to pin it (every gen, or the gen shown); Unpin removes a pin |
+| `/admin/pokemon/{key}/icon` | Redirects to the key's Pokédex icon, so list rows load their icons as they scroll into view |
+| `/admin/pins` | Every pin, by Pokémon, with its file, gens and note; Unpin from here too |
 
 Pins go through `PUT`/`DELETE /v1/admin/pokemon/{key}/pins/{field}`, so they flush the backend's cache like any API change.
 
@@ -118,7 +122,7 @@ With `DISCORD_WEBHOOK_URL` set, every import run (CLI or admin API) posts to Dis
 | `pokesprite` | msikma/pokesprite | `c5aaa61` (pinned) | `pokemon-gen7x/`, `pokemon-gen8/` |
 | `bamq` | bamq/pokemon-sprites | `c1958e7` (pinned) | `pokemon/` |
 | `koenig` | koenigderluegner/pokemon-sprites | `main` | `apps/pokemon-sprite/sprites/` (26,576 icons) and `apps/pokemon-sprite/data.json` (species number and category per icon, read by the index) |
-| `pokeapi-data` | PokeAPI/pokeapi | `master` | `data/v2/csv/pokemon_species.csv`, `pokemon.csv`, `pokemon_forms.csv` (~170 KB, no images): the names the index matches files to |
+| `pokeapi-data` | PokeAPI/pokeapi | `master` | `data/v2/csv/pokemon_species.csv`, `pokemon.csv`, `pokemon_forms.csv` (the names the index matches files to), plus `types.csv`, `pokemon_types.csv`, `pokemon_form_types.csv`, `pokedexes.csv`, `pokemon_dex_numbers.csv` (the admin UI's type and game filters, #359). ~270 KB, no images |
 
 The two pins match `scripts/build_icon_map.py`, so self-hosted icons match `shared/pokesprite_icons.json`.
 
@@ -185,6 +189,7 @@ python -m app.index show garchomp-mega-z   # every file for one key, with kind, 
 | `asset` | One row per image: `kind` (`icon`, `battle_front`, `home`, `artwork`, `dream_world`), `gen`, `game`, `style`, `shiny`, `female`, `bonus`, width, height, sha256. URL: `files/<source>/<revision>/<path>` |
 | `asset_key` | Asset → key, `match` = `auto` or `manual` |
 | `unmatched` | Assets with no key: reason, guess, `known` (expected, e.g. an egg) |
+| `species`, `pokemon_type`, `form_type`, `dex_number` | Generation per species, types per Pokémon (and per form where they differ, e.g. Arceus), regional dex numbers: the admin UI's list filters (schema 3, #359). Empty until `pokeapi-data` includes the type and dex CSVs |
 | `manual_key` | Hand-made assignments by source + path, kept across rebuilds (admin UI, #359) |
 | `pref_rule`, `pref_pin` | Preferences (below), kept across rebuilds |
 

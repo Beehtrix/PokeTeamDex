@@ -1,0 +1,24 @@
+<section id="panel" data-reload="/admin/pins">
+  <p class="count muted">{{ total }} pin{{ '' if total == 1 else 's' }} on {{ groups|length }} Pokémon</p>
+  {% if not groups %}<p>No pins yet. Open a Pokémon and click a file to pin it.</p>{% endif %}
+  {% for g in groups %}
+  <section class="card pins">
+    <h2><a href="/admin/pokemon/{{ g.key }}">{{ g.key }}</a></h2>
+    <table>
+      <thead><tr><th></th><th>Field</th><th>Gens</th><th>File</th><th>Note</th><th></th></tr></thead>
+      <tbody>
+      {% for r in g.pins %}
+        <tr>
+          <td class="pin-thumb{{ ' pixel' if r.pixel }}">{% if r.url %}<img src="{{ r.url }}" alt="" loading="lazy">{% else %}<span class="error" title="Not in the index any more: the pin is ignored">missing</span>{% endif %}</td>
+          <td>{{ r.pin.field }}</td>
+          <td>{% if r.pin.gen %}<a href="/admin/pokemon/{{ g.key }}?gen={{ r.pin.gen }}#f-{{ r.pin.field }}">gen {{ r.pin.gen }}</a>{% else %}<a href="/admin/pokemon/{{ g.key }}#f-{{ r.pin.field }}">every gen</a>{% endif %}</td>
+          <td><code>{{ r.pin.source }}/{{ r.pin.path }}</code></td>
+          <td>{{ r.pin.note }}</td>
+          <td><button class="danger unpin small" data-key="{{ g.key }}" data-field="{{ r.pin.field }}" data-gen="{{ r.pin.gen }}">Unpin</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+</section>

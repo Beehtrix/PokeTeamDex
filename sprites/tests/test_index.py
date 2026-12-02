@@ -17,6 +17,7 @@ from app.importers.revisions import RevisionStore
 from app.index.__main__ import main as index_main
 from app.index.build import IndexBuildError, build_index, coverage
 from app.index.db import connect, index_path
+from app.index.dex import GAMES, game_order
 from app.index.imagesize import image_size
 from app.index.matchers import (
     ARTWORK,
@@ -29,7 +30,7 @@ from app.index.matchers import (
     ShowdownMatcher,
     parse_koenig_name,
 )
-from app.index.names import load_names, norm
+from app.index.names import CSV_FILES, load_names, norm
 from app.index.resolve import Resolver
 
 FIXTURE_CSV = Path(__file__).parent / "fixtures" / "pokeapi_csv"
@@ -396,6 +397,34 @@ def test_build_indexes_every_image(data):
     assert coverage(conn)[487] == [ICON, HOME, ARTWORK]
 
 
+def test_build_writes_dex_data_for_the_admin_list(data):
+    build_index(data, log=_quiet)
+    conn = connect(index_path(data.data_dir))
+    assert tuple(conn.execute("SELECT name, generation FROM species WHERE id = 487").fetchone()) == ("giratina", 4)
+    types = conn.execute("SELECT type FROM pokemon_type WHERE pokemon_id = 6 ORDER BY slot").fetchall()
+    assert [t[0] for t in types] == ["fire", "flying"]
+    # Only the regional dexes a game uses (kGameToPokedexNames); not "national".
+    dexes = {r[0] for r in conn.execute("SELECT DISTINCT pokedex FROM dex_number")}
+    assert "kanto" in dexes and "national" not in dexes
+    assert game_order(conn, "rb")[25] == 25 and game_order(conn, "nope") is None
+    # X/Y: three sub-dexes merged in order, each numbered after the last.
+    xy = game_order(conn, "xy")
+    central = dict(conn.execute("SELECT species_id, number FROM dex_number WHERE pokedex = 'kalos-central'"))
+    assert all(xy[sp] == n for sp, n in central.items())
+    assert min(n for sp, n in xy.items() if sp not in central) > max(central.values())
+
+
+def test_build_without_dex_csvs_writes_species_only(tmp_path):
+    s = Settings(data_dir=tmp_path / "data")
+    _publish(s, "pokeapi-data", {k: v for k, v in _names_files().items() if k.split("/")[-1] in CSV_FILES})
+    lines = []
+    build_index(s, log=lines.append)
+    conn = connect(index_path(s.data_dir))
+    assert conn.execute("SELECT COUNT(*) FROM species").fetchone()[0] == 28
+    assert conn.execute("SELECT COUNT(*) FROM pokemon_type").fetchone()[0] == 0
+    assert any("no type/dex data yet" in line for line in lines)
+
+
 def test_rebuild_reuses_sizes_and_keeps_manual_matches(data):
     build_index(data, log=_quiet)
     conn = connect(index_path(data.data_dir))
@@ -478,3 +507,15 @@ def test_importer_cli_warns_when_names_are_missing(tmp_path, capsys, monkeypatch
     monkeypatch.setattr("app.importers.showdown_import.import_showdown", fake_import)
     assert importers_main(["import", "showdown"], settings=settings) == 0  # the import succeeded
     assert "warning: index: no PokéAPI names yet" in capsys.readouterr().err
+
+
+def test_games_match_the_apps_pokedex_filter():
+    """Same game ids, names and gens as the app's formats.json, so both
+    Pokédex filters offer the same games."""
+    formats = Path(__file__).resolve().parents[2] / "assets" / "data" / "ps" / "formats.json"
+    if not formats.is_file():
+        pytest.skip("needs the whole repo checked out")
+    raw = json.loads(formats.read_text(encoding="utf-8"))
+    items = raw if isinstance(raw, list) else raw.get("formats", raw)
+    app_games = [(f["id"], f["name"], f["gen"]) for f in items if isinstance(f, dict) and f.get("type") == "game"]
+    assert [(g, label, gen) for g, label, gen, _ in GAMES] == app_games

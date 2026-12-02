@@ -5,12 +5,15 @@ The pages only read. Every change (pins, preferences, imports) is a call
 from the page's script to the admin API (/v1/admin), so the UI can't do
 anything the API can't.
 
-    GET  /admin                          → the Pokémon browser
+    GET  /admin                          → the Pokémon list
     GET  /admin/login, POST /admin/login sign in with a PokeTeamDex account in ADMIN_EMAILS
     POST /admin/logout
-    GET  /admin/pokemon?q=               search Pokémon and forms
+    GET  /admin/pokemon?q=&gen=&game=&type=&sort=&forms=
+                                         every Pokémon in dex order, with the app Pokédex's filters
     GET  /admin/pokemon/{key}?gen=&species=
                                          every file per SpriteUrlsFull field; click one to pin it
+    GET  /admin/pokemon/{key}/icon       redirect to the key's icon (the list loads them lazily)
+    GET  /admin/pins                     every pin, by Pokémon
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from app.index.db import connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.chooser import Asset, Chooser, Choice, IndexOutdated
 from app.lookup.prefs import FIELDS, SLOTS
+from app.ui.listing import Filters, forms_of, listing
 from app.ui.session import SignInError, current_admin, sign_in
 
 UI_DIR = Path(__file__).resolve().parent
@@ -35,7 +39,6 @@ templates = Jinja2Templates(directory=UI_DIR / "templates")
 
 router = APIRouter(prefix="/admin", include_in_schema=False)
 
-SEARCH_LIMIT = 60
 GENS = tuple(range(1, 10))
 SLOT_LABELS = {"artwork": "Official artwork", "home": "HOME", "battle_front": "Battle sprite", "icon": "Icon"}
 # Asset kinds shown under each slot: a candidate's `kind` can pick
@@ -146,48 +149,72 @@ def _no_index(request: Request) -> HTMLResponse:
                   message="Import the sources and build the index first: python -m app.index build")
 
 
-def _search(conn, q: str) -> list[str]:
-    q = q.strip().lower().replace(" ", "-")
-    if not q:
-        return []
-    rows = conn.execute(
-        "SELECT key FROM pokemon_key WHERE key LIKE ? ESCAPE '\\'"
-        " ORDER BY (key = ?) DESC, (key LIKE ? ESCAPE '\\') DESC, species_id, is_pokemon DESC, key LIMIT ?",
-        (f"%{_like(q)}%", q, f"{_like(q)}%", SEARCH_LIMIT)).fetchall()
-    return [r[0] for r in rows]
-
-
-def _like(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-def _results(request: Request, conn, q: str) -> list[dict]:
-    chooser = Chooser(conn, prefs_mod.load(conn))
-    settings = _settings(request)
-    out = []
-    for key in _search(conn, q):
-        try:
-            icon = chooser.choose(key, None)["icon"]
-        except IndexOutdated:
-            icon = None
-        out.append({"key": key, "icon": settings.file_url(icon.asset.file) if icon else None})
-    return out
-
-
 @router.get("/pokemon")
-def pokemon_index(request: Request, q: str = "") -> Response:
+def pokemon_index(request: Request, q: str = "",
+                  gen: int | None = Query(default=None, ge=1, le=9), game: str | None = None,
+                  type: str | None = None, sort: str = "dex", forms: bool = False) -> Response:
     if not current_admin(request):
         return _login_redirect(request)
     try:
         conn = _open(_settings(request))
     except _NoIndex:
         return _no_index(request)
+    filters = Filters(q=q.strip(), gen=gen, game=game or None, type=type or None, sort=sort, forms=forms)
     try:
-        results = _results(request, conn, q)
+        result = listing(conn, filters)
     finally:
         conn.close()
     name = "_results.html" if request.headers.get("HX-Request") else "pokemon_index.html"
-    return render(request, name, q=q, results=results)
+    return render(request, name, f=result.filters, result=result)
+
+
+@router.get("/pokemon/{key}/icon")
+def pokemon_icon(request: Request, key: str) -> Response:
+    """The key's Pokédex icon, as a redirect, so the list renders at once
+    and each row's icon loads when it scrolls into view."""
+    if not current_admin(request):
+        return Response(status_code=401)
+    settings = _settings(request)
+    try:
+        conn = _open(settings)
+    except _NoIndex:
+        return Response(status_code=503)
+    try:
+        chooser = Chooser(conn, prefs_mod.load(conn))
+        try:
+            icon = chooser.choose(key, None, fields=("icon",))["icon"] if chooser.is_key(key) else None
+        except IndexOutdated:
+            icon = None
+    finally:
+        conn.close()
+    target = settings.file_url(icon.asset.file) if icon else "/admin/static/no-icon.svg"
+    return RedirectResponse(target, status_code=302, headers={"Cache-Control": "private, max-age=60"})
+
+
+@router.get("/pins")
+def pins_page(request: Request) -> Response:
+    if not current_admin(request):
+        return _login_redirect(request)
+    settings = _settings(request)
+    try:
+        conn = _open(settings)
+    except _NoIndex:
+        return _no_index(request)
+    try:
+        chooser = Chooser(conn, prefs_mod.load(conn))
+        order = list(FIELDS)
+        groups = []
+        for key in sorted(chooser.prefs.pins):
+            rows = []
+            for p in sorted(chooser.prefs.pins[key], key=lambda p: (order.index(p.field), p.gen)):
+                asset = chooser.file(p.source, p.path)
+                rows.append({"pin": p, "url": settings.file_url(asset.file) if asset else None,
+                             "pixel": FIELDS[p.field][0] in PIXEL_SLOTS})
+            groups.append({"key": key, "pins": rows})
+    finally:
+        conn.close()
+    name = "_pins.html" if request.headers.get("HX-Request") else "pins.html"
+    return render(request, name, groups=groups, total=sum(len(g["pins"]) for g in groups))
 
 
 @dataclass
@@ -295,9 +322,10 @@ def pokemon_page(request: Request, key: str,
         except IndexOutdated as exc:
             return render(request, "message.html", status=503, title="Index outdated", message=str(exc))
         bases = chooser._species_default(key)
+        forms = forms_of(conn, key)
         pins = sorted(chooser.prefs.pins.get(key, []), key=lambda p: (list(FIELDS).index(p.field), p.gen))
     finally:
         conn.close()
     name = "_panel.html" if request.headers.get("HX-Request") else "pokemon.html"
     return render(request, name, key=key, gen=gen, gens=GENS, species=species, bases=bases, rows=rows,
-                  pins=pins, slot_labels=SLOT_LABELS, slots=SLOTS, pixel_slots=PIXEL_SLOTS)
+                  pins=pins, forms=forms, slot_labels=SLOT_LABELS, slots=SLOTS, pixel_slots=PIXEL_SLOTS)

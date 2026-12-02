@@ -417,7 +417,7 @@ in the import's log; it never fails the import.
 
 After any import that changed something, the importer rebuilds
 `<SPRITES_DATA_DIR>/index.sqlite`: every image mapped to its PokéAPI Pokémon/form name (#356). It
-needs the `pokeapi-data` source (PokéAPI's name tables, ~170 KB), which `import --all` includes;
+needs the `pokeapi-data` source (PokéAPI's name, type and dex tables, ~270 KB), which `import --all` includes;
 until that's imported, imports print a warning and skip the index.
 
 ```bash
@@ -489,10 +489,17 @@ it needs `BACKEND_URL` (the compose default reaches `http://api:8000`). Only ema
 `docker compose up -d sprites`. The session cookie lasts 7 days, and removing an email from
 `SPRITES_ADMIN_EMAILS` signs that account out on its next request.
 
-- **Pokémon browser** (`/admin/pokemon`): search a Pokémon or form, pick Pokédex (no gen) or a
-  gen, and see every `SpriteUrlsFull` field's chosen file next to every file that could fill it,
-  grouped by source. Click a file to pin it, for every gen or the gen shown; pinned fields have
-  an Unpin button. Changes show in the app on its next request.
+- **Pokémon list** (`/admin/pokemon`): every Pokémon in dex order, with the app Pokédex's
+  filters (generation, game, type; sort by dex number or name) and a search by name or number.
+  The type and game filters need PokéAPI's type and dex tables, added to the `pokeapi-data`
+  source for #359: run `docker compose exec sprites python -m app.importers import pokeapi-data`
+  once after updating (it rebuilds the index).
+- **Pokémon page**: pick Pokédex (no gen) or a gen, and see every `SpriteUrlsFull` field's chosen
+  file next to every file that could fill it, grouped by source. A bar links the species' other
+  Pokémon and forms; a contents panel jumps to each field. Click a file to pin it, for every gen
+  or the gen shown; pinned fields have an Unpin button. Changes show in the app on its next
+  request.
+- **Pins** (`/admin/pins`): every pin in one place, with Unpin.
 
 ### API uses the sprite service
 

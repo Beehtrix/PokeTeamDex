@@ -37,11 +37,32 @@ def backend(request: httpx.Request) -> httpx.Response:
     return httpx.Response(404)
 
 
+def add_dex(conn) -> None:
+    """Species, Pokémon IDs, types and dex numbers for the list's filters.
+    X/Y's sub-dexes are made up to test the merge: Xerneas is in both."""
+    conn.executemany("INSERT INTO species VALUES (?, ?, ?)", [
+        (487, "giratina", 4), (422, "shellos", 4), (592, "frillish", 5), (201, "unown", 2), (716, "xerneas", 6)])
+    for key, pid in {"giratina-altered": 487, "giratina-origin": 10007, "shellos": 422, "shellos-west": 422,
+                     "shellos-east": 422, "frillish": 592, "frillish-male": 592, "frillish-female": 592,
+                     "unown": 201, "unown-a": 201, "unown-b": 201, "xerneas": 716, "xerneas-active": 716,
+                     "xerneas-neutral": 716}.items():
+        conn.execute("UPDATE pokemon_key SET pokemon_id = ? WHERE key = ?", (pid, key))
+    conn.execute("UPDATE pokemon_key SET form_id = 10100 WHERE key = 'unown-b'")
+    conn.executemany("INSERT INTO pokemon_type VALUES (?, ?, ?)", [
+        (487, 1, "ghost"), (487, 2, "dragon"), (10007, 1, "ghost"), (10007, 2, "dragon"), (422, 1, "water"),
+        (592, 1, "water"), (592, 2, "ghost"), (201, 1, "psychic"), (716, 1, "fairy")])
+    conn.execute("INSERT INTO form_type VALUES (10100, 1, 'dark')")  # made up: a form's own type
+    conn.executemany("INSERT INTO dex_number VALUES (?, ?, ?)", [
+        ("original-sinnoh", 487, 210), ("original-sinnoh", 422, 84),
+        ("kalos-central", 422, 1), ("kalos-central", 716, 2), ("kalos-coastal", 592, 1), ("kalos-coastal", 716, 5)])
+
+
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     build_index(tmp_path)
     conn = connect(index_path(tmp_path))
     prefs_mod.save(conn, prefs_mod.from_yaml(RULES_YAML))
+    add_dex(conn)
     conn.close()
     return Settings(data_dir=tmp_path, public_base_url="https://sprites.example.test",
                     backend_url="http://api:8000", admin_emails=f" {ADMIN}, misty@example.test ",
@@ -158,16 +179,6 @@ def test_login_page_says_when_sign_in_is_disabled(settings, flushes):
 # ── Pokémon browser ──────────────────────────────────────────────────────────
 
 
-def test_search(signed_in):
-    r = signed_in.get("/admin/pokemon?q=giratina", headers={"HX-Request": "true"})
-    assert r.status_code == 200 and "<html" not in r.text
-    assert r.text.index("giratina-altered") < r.text.index("giratina-origin")
-    assert "pokemon-gen8/regular/giratina-origin.png" in r.text  # the resolved icon
-    full = signed_in.get("/admin/pokemon?q=shellos east")
-    assert "<html" in full.text and 'href="/admin/pokemon/shellos-east"' in full.text
-    assert "No Pokémon or form name" in signed_in.get("/admin/pokemon?q=zzz_%").text
-
-
 def test_pokemon_page_shows_choices_and_candidates(signed_in):
     r = signed_in.get("/admin/pokemon/giratina-origin?gen=5")
     assert r.status_code == 200
@@ -231,3 +242,97 @@ def test_the_header_alone_is_not_a_session(client):
     r = client.put("/v1/admin/pokemon/xerneas/pins/home", headers=UI,
                    json={"source": "pokeapi", "path": P + "other/home/716.png"})
     assert r.status_code == 403
+
+
+# ── the Pokémon list ─────────────────────────────────────────────────────────
+
+
+def _keys(html: str) -> list[str]:
+    import re
+    return re.findall(r'<a href="/admin/pokemon/([a-z0-9-]+)">\s*<img', html)
+
+
+def test_list_shows_every_species_in_dex_order(signed_in):
+    r = signed_in.get("/admin/pokemon")
+    assert r.status_code == 200
+    assert _keys(r.text) == ["unown", "shellos", "giratina-altered", "frillish", "xerneas"]
+    assert "#0201" in r.text and 't-ghost">ghost' in r.text
+    with_forms = _keys(signed_in.get("/admin/pokemon?forms=true").text)
+    assert with_forms[:3] == ["unown", "unown-a", "unown-b"] and "giratina-origin" in with_forms
+
+
+def test_list_filters_and_sorts(signed_in):
+    assert _keys(signed_in.get("/admin/pokemon?gen=4").text) == ["shellos", "giratina-altered"]
+    assert _keys(signed_in.get("/admin/pokemon?type=ghost").text) == ["giratina-altered", "frillish"]
+    assert _keys(signed_in.get("/admin/pokemon?sort=name").text) == [
+        "frillish", "giratina-altered", "shellos", "unown", "xerneas"]
+    # A form's own types beat its Pokémon's.
+    assert _keys(signed_in.get("/admin/pokemon?type=dark&forms=true").text) == ["unown-b"]
+
+
+def test_game_filter_uses_the_regional_dex(signed_in):
+    sinnoh = signed_in.get("/admin/pokemon?gen=4&game=dp").text
+    assert _keys(sinnoh) == ["shellos", "giratina-altered"] and ">084<" in sinnoh
+    # X/Y: sub-dexes merged in order; a game's dex ignores the gen filter.
+    assert _keys(signed_in.get("/admin/pokemon?gen=6&game=xy").text) == ["shellos", "xerneas", "frillish"]
+    # A game needs its gen, as in the app.
+    assert len(_keys(signed_in.get("/admin/pokemon?game=xy").text)) == 5
+
+
+def test_search_lists_forms_and_matches_numbers(signed_in):
+    r = signed_in.get("/admin/pokemon?q=giratina", headers={"HX-Request": "true"})
+    assert r.status_code == 200 and "<html" not in r.text
+    assert _keys(r.text) == ["giratina-altered", "giratina-origin"]
+    assert _keys(signed_in.get("/admin/pokemon?q=shellos east").text) == ["shellos-east"]
+    assert _keys(signed_in.get("/admin/pokemon?q=%23716").text)[0] == "xerneas"
+    assert "Nothing matches" in signed_in.get("/admin/pokemon?q=zzz_%").text
+
+
+def test_list_without_dex_data_says_how_to_get_it(signed_in, settings):
+    conn = connect(index_path(settings.data_dir))
+    conn.execute("DELETE FROM pokemon_type")
+    conn.close()
+    r = signed_in.get("/admin/pokemon")
+    assert "python -m app.importers import pokeapi-data" in r.text and len(_keys(r.text)) == 5
+
+
+def test_icon_redirects_lazily(signed_in, client):
+    r = signed_in.get("/admin/pokemon/giratina-origin/icon")
+    assert r.status_code == 302 and r.headers["location"].endswith("pokemon-gen8/regular/giratina-origin.png")
+    assert signed_in.get("/admin/pokemon/unown-b/icon").headers["location"] == "/admin/static/no-icon.svg"
+    signed_in.post("/admin/logout")
+    assert client.get("/admin/pokemon/giratina-origin/icon").status_code == 401
+
+
+# ── Pokémon page: forms bar and contents ─────────────────────────────────────
+
+
+def test_forms_bar_links_every_form_of_the_species(signed_in):
+    html = signed_in.get("/admin/pokemon/xerneas-active?gen=6").text
+    forms = html[html.index('<nav class="forms"'):html.index("</nav>", html.index('<nav class="forms"'))]
+    assert forms.index('/admin/pokemon/xerneas?gen=6"') < forms.index("/admin/pokemon/xerneas-active?gen=6")
+    assert 'href="/admin/pokemon/xerneas-active?gen=6" aria-current="page"' in forms
+    assert "xerneas-neutral" in forms
+
+
+def test_contents_link_every_field(signed_in):
+    html = signed_in.get("/admin/pokemon/giratina-origin").text
+    toc = html[html.index('<nav class="toc"'):]
+    for anchor in ("#forms", "#s-icon", "#f-icon_female_shiny", "#f-game_front"):
+        assert f'href="{anchor}"' in toc
+    assert 'id="f-icon_female_shiny"' in html and 'id="s-battle_front"' in html
+
+
+# ── Pins page ────────────────────────────────────────────────────────────────
+
+
+def test_pins_page_lists_every_pin(signed_in):
+    r = signed_in.get("/admin/pins")
+    assert r.status_code == 200
+    assert '<a href="/admin/pokemon/xerneas">xerneas</a>' in r.text and "716-active" in r.text
+    assert 'data-key="xerneas" data-field="home"' in r.text
+    signed_in.put("/v1/admin/pokemon/shellos-east/pins/icon", headers=UI,
+                  json={"source": "pokesprite", "path": "pokemon-gen8/regular/shellos-east.png", "note": "n"})
+    frag = signed_in.get("/admin/pins", headers={"HX-Request": "true"}).text
+    assert frag.lstrip().startswith('<section id="panel" data-reload="/admin/pins"')
+    assert "shellos-east" in frag and 'href="/admin/pokemon/shellos-east#f-icon"' in frag

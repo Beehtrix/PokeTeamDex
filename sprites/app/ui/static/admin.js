@@ -50,8 +50,8 @@
     return data && data.cache_flush ? " The API's cache: " + data.cache_flush + "." : "";
   }
 
-  function pinsPath(field, gen) {
-    const key = encodeURIComponent(panel().dataset.key);
+  function pinsPath(field, gen, key) {
+    key = encodeURIComponent(key || panel().dataset.key);
     return "/v1/admin/pokemon/" + key + "/pins/" + encodeURIComponent(field) + (gen ? "?gen=" + gen : "");
   }
 
@@ -79,14 +79,19 @@
       unpin.disabled = true;
       try {
         const gen = Number(unpin.dataset.gen) || 0;
-        const data = await api("DELETE", pinsPath(unpin.dataset.field, gen));
-        toast("Unpinned " + unpin.dataset.field + "." + flushNote(data));
+        const data = await api("DELETE", pinsPath(unpin.dataset.field, gen, unpin.dataset.key));
+        toast("Unpinned " + (unpin.dataset.key ? unpin.dataset.key + " " : "") + unpin.dataset.field + "." + flushNote(data));
         await reloadPanel();
       } catch (err) {
         toast("Couldn't unpin: " + err.message, true);
         unpin.disabled = false;
       }
     }
+  });
+
+  // List filters: a changed select or checkbox applies at once.
+  document.addEventListener("change", (event) => {
+    if (event.target.matches("[data-autosubmit]")) event.target.form.requestSubmit();
   });
 
   document.addEventListener("submit", async (event) => {

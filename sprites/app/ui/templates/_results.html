@@ -1,13 +1,15 @@
-{% if results %}
-<ul class="results">
-  {% for r in results %}
-  <li><a href="/admin/pokemon/{{ r.key }}">
-    {% if r.icon %}<img src="{{ r.icon }}" alt="" loading="lazy" class="pixel">{% else %}<span class="noimg"></span>{% endif %}
-    <span>{{ r.key }}</span></a></li>
+<p class="muted count">{{ result.total }} {{ 'entry' if result.total == 1 else 'entries' }}{% if f.q %} matching “{{ f.q }}”{% endif %}{% if f.q and not f.forms %} (search includes forms){% endif %}</p>
+{% if result.entries %}
+<ul class="dexlist">
+  {% for e in result.entries %}
+  <li><a href="/admin/pokemon/{{ e.key }}">
+    <img src="/admin/pokemon/{{ e.key }}/icon" alt="" loading="lazy" class="pixel" width="40" height="30">
+    <span class="num">{% if e.regional is not none %}{{ '%03d' % e.regional }}{% else %}{{ e.number }}{% endif %}</span>
+    <span class="name">{{ e.key }}{% if e.is_form %} <span class="tag">form</span>{% endif %}</span>
+    <span class="types">{% for t in e.types %}<span class="type t-{{ t }}">{{ t }}</span>{% endfor %}</span>
+  </a></li>
   {% endfor %}
 </ul>
-{% elif q %}
-<p class="muted">No Pokémon or form name contains “{{ q }}”.</p>
 {% else %}
-<p class="muted">Type part of a PokéAPI name. Forms are separate names, such as <code>giratina-origin</code> or <code>shellos-east</code>.</p>
+<p class="muted">Nothing matches these filters.</p>
 {% endif %}

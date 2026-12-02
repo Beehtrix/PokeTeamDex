@@ -22,6 +22,7 @@ from app.importers.common import SourceImportError, lock, lock_path
 from app.importers.revisions import RevisionStore
 from app.importers.sources import load_sources
 from app.index.db import connect, index_path
+from app.index.dex import load_dex, write_dex
 from app.index.imagesize import image_size
 from app.index.matchers import ARTWORK, FRONT, HOME, ICON, matcher_for
 from app.index.names import CSV_DIR, Names, load_names
@@ -105,6 +106,11 @@ def build_index(settings: Settings, *, log: Callable[[str], None] = print,
                 for table in ("asset_key", "unmatched", "asset", "source", "pokemon_key"):
                     conn.execute(f"DELETE FROM {table}")
                 _write_keys(conn, names)
+                dex = load_dex(settings.files_dir / NAMES_SOURCE / names_revision / CSV_DIR, names)
+                write_dex(conn, dex)
+                if dex.missing:
+                    log(f"index: no type/dex data yet ({', '.join(dex.missing)}); "
+                        f"the admin UI's type and game filters need: python -m app.importers import {NAMES_SOURCE}")
                 next_id = [1]
                 for name in load_sources(settings.data_dir):
                     if name == NAMES_SOURCE:

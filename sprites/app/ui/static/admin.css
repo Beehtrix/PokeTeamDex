@@ -105,3 +105,49 @@ fieldset label { display: inline-flex; gap: .35rem; margin-right: 1rem; }
   .row { grid-template-columns: 1fr; }
   .frame { width: 120px; height: 120px; }
 }
+
+/* list */
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1rem; margin-bottom: .75rem; }
+.filters input[type=search] { flex: 1 1 320px; width: auto; }
+.filters label { font-size: .85rem; color: var(--muted); }
+.filters select { display: block; font: inherit; padding: .4rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
+.filters .check { display: flex; align-items: center; gap: .35rem; padding-bottom: .45rem; color: var(--text); }
+.filters .clear { padding-bottom: .45rem; }
+.notice { padding: .6rem .8rem; border: 1px solid var(--pin); border-radius: 8px; }
+.count { margin: .25rem 0 .5rem; }
+.dexlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: .35rem; }
+.dexlist a { display: grid; grid-template-columns: 40px 3.4rem 1fr auto; align-items: center; gap: .5rem; padding: .3rem .6rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--text); }
+.dexlist a:hover { border-color: var(--accent); }
+.dexlist img { width: 40px; height: 30px; object-fit: contain; }
+.num { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.name { overflow-wrap: anywhere; }
+.tag { font-size: .7rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .3rem; }
+.types { display: flex; gap: .25rem; }
+.type { font-size: .7rem; text-transform: uppercase; letter-spacing: .02em; padding: .05rem .4rem; border-radius: 4px; color: #fff; background: #777; }
+.t-normal{background:#9fa19f}.t-fire{background:#e62829}.t-water{background:#2980ef}.t-electric{background:#c9a400}.t-grass{background:#3fa129}
+.t-ice{background:#3dcef3;color:#0d1117}.t-fighting{background:#ff8000}.t-poison{background:#9141cb}.t-ground{background:#915121}.t-flying{background:#81b9ef;color:#0d1117}
+.t-psychic{background:#ef4179}.t-bug{background:#91a119}.t-rock{background:#afa981}.t-ghost{background:#704170}.t-dragon{background:#5060e1}
+.t-dark{background:#624d4e}.t-steel{background:#60a1b8}.t-fairy{background:#ef70ef}
+
+/* Pokémon page: forms bar and table of contents */
+.forms { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; }
+.forms a { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem .15rem .25rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); text-decoration: none; font-size: .9rem; }
+.forms img { width: 32px; height: 24px; object-fit: contain; }
+.forms a[aria-current=page] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font-weight: 600; }
+.layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.toc { position: sticky; top: .75rem; max-height: calc(100vh - 1.5rem); overflow: auto; font-size: .9rem; padding: .75rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.toc ul { list-style: none; margin: .4rem 0 0; padding: 0; }
+.toc ul ul { margin: .1rem 0 .4rem .75rem; }
+.toc li { margin: .1rem 0; }
+.toc a { text-decoration: none; }
+.dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--pin); vertical-align: middle; }
+.slot, .row, .pins, #forms { scroll-margin-top: .75rem; }
+.slot > h2:first-child { margin-top: 0; }
+.pin-thumb img { width: 56px; height: 56px; object-fit: contain; }
+.pin-thumb.pixel img { image-rendering: pixelated; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .toc { position: static; max-height: none; }
+  .toc ul ul { display: inline; }
+  .toc ul ul li { display: inline; margin-right: .5rem; }
+}

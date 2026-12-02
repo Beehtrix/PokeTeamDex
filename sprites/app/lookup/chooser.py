@@ -16,6 +16,7 @@ difference. Its species' female-flagged files count too, after its own.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
 from app.config import Settings
@@ -132,8 +133,10 @@ class Chooser:
             " WHERE a.source_id = ? AND a.path = ?", (source, path)).fetchone()
         return _asset(row) if row else None
 
-    def choose(self, key: str, gen: int | None, assets: list[Asset] | None = None) -> dict[str, Choice | None]:
-        """Every SpriteUrlsFull field for ``key`` at ``gen`` (None: no gen)."""
+    def choose(self, key: str, gen: int | None, assets: list[Asset] | None = None,
+               fields: Iterable[str] | None = None) -> dict[str, Choice | None]:
+        """Every SpriteUrlsFull field for ``key`` at ``gen`` (None: no gen),
+        or only ``fields`` (plus whatever they ``use``)."""
         pool = [a for a in (self.assets(key) if assets is None else assets) if not a.bonus]
         species_pool: list[Asset] | None = None  # loaded on first `of: species`
         species_shas: set[str] | None = None  # loaded on first `distinct`
@@ -204,7 +207,7 @@ class Chooser:
             done[name] = result
             return result
 
-        return {name: field_choice(name) for name in FIELDS}
+        return {name: field_choice(name) for name in (FIELDS if fields is None else fields)}
 
     @staticmethod
     def _first(pool: list[Asset], c: Candidate, slot: str,
