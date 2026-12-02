@@ -1,0 +1,101 @@
+{% set qs_species = '&species=true' if species else '' %}
+<section id="panel" data-key="{{ key }}" data-gen="{{ gen or '' }}"
+         data-reload="/admin/pokemon/{{ key }}?{{ ('gen=' ~ gen ~ '&') if gen else '' }}{{ 'species=true' if species else '' }}">
+  <header class="panel-head">
+    <h1>{{ key }}</h1>
+    <nav class="tabs" aria-label="Generation">
+      <a href="/admin/pokemon/{{ key }}?{{ qs_species[1:] }}" {% if not gen %}aria-current="page"{% endif %}>Pokédex</a>
+      {% for g in gens %}<a href="/admin/pokemon/{{ key }}?gen={{ g }}{{ qs_species }}" {% if gen == g %}aria-current="page"{% endif %}>Gen {{ g }}</a>{% endfor %}
+    </nav>
+    <p class="muted">
+      {% if gen %}What the app shows when a team is set to gen {{ gen }}.{% else %}What the app shows with no gen (Pokédex and detail screens).{% endif %}
+      Click any file to pin it. Pins beat every rule.
+      {% if bases %}
+        {% if species %}<a href="/admin/pokemon/{{ key }}{{ ('?gen=' ~ gen) if gen else '' }}">Hide {{ bases|join(', ') }}’s files</a>
+        {% else %}<a href="/admin/pokemon/{{ key }}?{{ ('gen=' ~ gen ~ '&') if gen else '' }}species=true">Also show {{ bases|join(', ') }}’s files</a>{% endif %}
+      {% endif %}
+    </p>
+    {% if forms|length > 1 %}
+    <nav class="forms" id="forms" aria-label="Forms of this species">
+      {% for fm in forms %}
+      <a href="/admin/pokemon/{{ fm.key }}{{ ('?gen=' ~ gen) if gen }}" {% if fm.key == key %}aria-current="page"{% endif %} title="{{ fm.kind }}">
+        <img src="/admin/pokemon/{{ fm.key }}/icon" alt="" loading="lazy" class="pixel" width="40" height="30">{{ fm.key }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </header>
+
+  <div class="layout">
+  <nav class="toc" aria-label="On this page">
+    <strong>On this page</strong>
+    <ul>
+      {% if forms|length > 1 %}<li><a href="#forms">Forms</a></li>{% endif %}
+      {% if pins %}<li><a href="#pins">Pins ({{ pins|length }})</a></li>{% endif %}
+      {% for slot in slots %}
+      <li><a href="#s-{{ slot }}">{{ slot_labels[slot] }}</a>
+        <ul>{% for row in rows[slot] %}<li><a href="#f-{{ row.field }}">{{ row.variant|capitalize }}{% if row.pin %} <span class="dot" title="pinned"></span>{% endif %}</a></li>{% endfor %}</ul>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+  <div class="content">
+
+  {% if pins %}
+  <section class="card pins" id="pins">
+    <h2>Pins</h2>
+    <table>
+      <thead><tr><th>Field</th><th>Gens</th><th>File</th><th>Note</th><th></th></tr></thead>
+      <tbody>
+      {% for p in pins %}
+        <tr><td>{{ p.field }}</td><td>{{ ('gen ' ~ p.gen) if p.gen else 'every gen' }}</td>
+            <td><code>{{ p.source }}/{{ p.path }}</code></td><td>{{ p.note }}</td>
+            <td><button class="danger unpin" data-field="{{ p.field }}" data-gen="{{ p.gen }}">Unpin</button></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% for slot in slots %}
+  <section class="slot" id="s-{{ slot }}">
+    <h2>{{ slot_labels[slot] }}</h2>
+    {% for row in rows[slot] %}
+    <div class="row" id="f-{{ row.field }}">
+      <div class="current">
+        <div class="field">{{ row.variant }} <code>{{ row.field }}</code></div>
+        <div class="frame {{ 'pixel' if slot in pixel_slots }}">
+          {% if row.url %}<img src="{{ row.url }}" alt="Chosen {{ row.field }}" loading="lazy">{% else %}<span class="none">none</span>{% endif %}
+        </div>
+        {% if row.choice %}
+          <div class="why">{% if row.choice.why == 'pin' %}<span class="badge pin">pinned</span>{% else %}<span title="The rule that chose it">{{ row.choice.why }}</span>{% endif %}</div>
+          <div class="src">{{ row.choice.asset.source }}</div>
+        {% else %}
+          <div class="why muted">no rule matched</div>
+        {% endif %}
+        {% if row.pin %}<button class="danger unpin small" data-field="{{ row.field }}" data-gen="{{ row.pin.gen }}">Unpin{{ (' gen ' ~ row.pin.gen) if row.pin.gen }}</button>{% endif %}
+      </div>
+      <div class="candidates">
+        {% if not row.groups %}<p class="muted">No {{ row.variant }} files indexed for {{ key }}.</p>{% endif %}
+        {% for g in row.groups %}
+        <details {% if g.has_chosen or (loop.first and not row.choice) %}open{% endif %}>
+          <summary>{{ g.source }} <span class="muted">({{ g.thumbs|length }})</span></summary>
+          <div class="grid">
+            {% for t in g.thumbs %}
+            <button type="button" class="thumb{{ ' chosen' if t.chosen }}{{ ' pinned' if t.pinned }}{{ ' pixel' if slot in pixel_slots }}"
+                    data-field="{{ row.field }}" data-source="{{ t.asset.source }}" data-path="{{ t.asset.path }}"
+                    data-url="{{ t.url }}" title="{{ t.asset.source }}/{{ t.asset.path }}{{ (' (from ' ~ t.from_species ~ ')') if t.from_species }}">
+              <img src="{{ t.url }}" alt="" loading="lazy">
+              <span>{{ t.label }}{% if t.from_species %} · {{ t.from_species }}{% endif %}</span>
+            </button>
+            {% endfor %}
+          </div>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  </div>
+  </div>
+</section>

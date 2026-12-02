@@ -16,6 +16,9 @@ the previous index while a rebuild runs in one transaction.
     pref_rule    ordered candidates per slot and gen, global or for one Pokémon
                  (#357, app/lookup/prefs.py). A build never touches them.
     pref_pin     an exact file for one Pokémon's field, by source + path (#357)
+    species, pokemon_type, form_type, dex_number
+                 generation, types and regional dex numbers, for the admin
+                 UI's list filters (#359, app/index/dex.py). Rebuilt each build.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357)
+SCHEMA_VERSION = 3  # 2: pref_rule, pref_pin, pokemon_key.is_pokemon (#357); 3: dex tables (#359)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -105,6 +108,30 @@ CREATE TABLE IF NOT EXISTS pref_rule (
     PRIMARY KEY (pokemon_key, slot, scope, rank)
 );
 -- gen 0 = every gen.
+CREATE TABLE IF NOT EXISTS species (
+    id         INTEGER PRIMARY KEY,  -- national dex number
+    name       TEXT NOT NULL,
+    generation INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pokemon_type (
+    pokemon_id INTEGER NOT NULL,
+    slot       INTEGER NOT NULL,
+    type       TEXT NOT NULL,
+    PRIMARY KEY (pokemon_id, slot)
+);
+-- Form entries whose types differ from their Pokémon's (Arceus's plates).
+CREATE TABLE IF NOT EXISTS form_type (
+    form_id INTEGER NOT NULL,
+    slot    INTEGER NOT NULL,
+    type    TEXT NOT NULL,
+    PRIMARY KEY (form_id, slot)
+);
+CREATE TABLE IF NOT EXISTS dex_number (
+    pokedex    TEXT NOT NULL,  -- PokéAPI pokedex name, e.g. kalos-central
+    species_id INTEGER NOT NULL,
+    number     INTEGER NOT NULL,
+    PRIMARY KEY (pokedex, species_id)
+);
 CREATE TABLE IF NOT EXISTS pref_pin (
     pokemon_key TEXT NOT NULL,
     field       TEXT NOT NULL,

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<section class="card narrow">
+  <h1>Sign in</h1>
+  <p class="muted">Use your PokeTeamDex account. Only accounts listed in the service's <code>ADMIN_EMAILS</code> can sign in.</p>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/admin/login" class="stack">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Email <input type="email" name="email" value="{{ email or '' }}" autocomplete="username" required {% if disabled %}disabled{% endif %} autofocus></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required {% if disabled %}disabled{% endif %}></label>
+    <button type="submit" class="primary" {% if disabled %}disabled{% endif %}>Sign in</button>
+  </form>
+</section>
+{% endblock %}

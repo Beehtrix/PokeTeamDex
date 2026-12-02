@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Pokémon{% endblock %}
+{% block main %}
+<section>
+  <h1>Pokémon</h1>
+  <form class="filters" action="/admin/pokemon" method="get" id="filters">
+    <input type="search" name="q" value="{{ f.q }}" placeholder="Search by name or number, e.g. mimikyu, alola or 25"
+           aria-label="Search Pokémon and forms" autocomplete="off"
+           hx-get="/admin/pokemon" hx-trigger="input changed delay:250ms, search" hx-target="#results"
+           hx-include="#filters" hx-push-url="true">
+    <label>Generation
+      <select name="gen" data-autosubmit>
+        <option value="">All</option>
+        {% for g, region in result.gens.items() %}<option value="{{ g }}" {% if f.gen == g %}selected{% endif %}>Gen {{ g }} — {{ region }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if f.gen %}
+    <label>Game
+      <select name="game" data-autosubmit {% if not result.has_dex_data %}disabled{% endif %}>
+        <option value="">All</option>
+        {% for g, label in result.games %}<option value="{{ g }}" {% if f.game == g %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label>Type
+      <select name="type" data-autosubmit {% if not result.has_dex_data %}disabled{% endif %}>
+        <option value="">All</option>
+        {% for t in result.types %}<option value="{{ t }}" {% if f.type == t %}selected{% endif %}>{{ t|capitalize }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Sort
+      <select name="sort" data-autosubmit>
+        <option value="dex" {% if f.sort == 'dex' %}selected{% endif %}>Dex #</option>
+        <option value="name" {% if f.sort == 'name' %}selected{% endif %}>Name A–Z</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="forms" value="true" data-autosubmit {% if f.forms %}checked{% endif %}> Show forms</label>
+    {% if not f.is_default %}<a href="/admin/pokemon" class="clear">Clear</a>{% endif %}
+    <noscript><button type="submit">Apply</button></noscript>
+  </form>
+  {% if not result.has_dex_data %}
+  <p class="notice">Type and game filters need PokéAPI's type and dex data: run <code>python -m app.importers import pokeapi-data</code> (it rebuilds the index).</p>
+  {% endif %}
+  <div id="results">{% include "_results.html" %}</div>
+</section>
+{% endblock %}

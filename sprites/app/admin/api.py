@@ -1,7 +1,7 @@
 """Admin API (#357, design doc §4.3): edit preferences, export/import them as
 YAML, start imports and read the unmatched list. Every route needs the
-``X-Admin-Secret`` header to equal ``ADMIN_SECRET``; with no secret set
-they all answer 403.
+``X-Admin-Secret`` header to equal ``ADMIN_SECRET`` (with no secret set
+they answer 403), or a signed-in admin UI session (#359).
 
     GET    /v1/admin/preferences                          the preferences (YAML structure, as JSON)
     GET    /v1/admin/preferences/export                   as YAML
@@ -38,13 +38,19 @@ from app.index.build import unmatched_rows
 from app.index.db import connect, index_path
 from app.lookup import prefs as prefs_mod
 from app.lookup.prefs import FIELDS, SCOPES, TARGETS, PreferenceError, Preferences
+from app.ui.session import UI_HEADER, current_admin
 
 
 def require_admin(request: Request, x_admin_secret: str = Header(default="")) -> None:
-    secret = request.app.state.settings.admin_secret
-    if not secret:
+    """``X-Admin-Secret`` (scripts), or a signed-in admin UI session (#359).
+    A session only counts with the UI's own header, so another site can't
+    use the cookie to change anything."""
+    settings = request.app.state.settings
+    if request.headers.get(UI_HEADER) == "1" and current_admin(request):
+        return
+    if not settings.admin_secret:
         raise HTTPException(403, "admin endpoints are disabled: set ADMIN_SECRET")
-    if not hmac.compare_digest(x_admin_secret.encode(), secret.encode()):
+    if not hmac.compare_digest(x_admin_secret.encode(), settings.admin_secret.encode()):
         raise HTTPException(401, "invalid X-Admin-Secret")
 
 

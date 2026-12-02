@@ -196,9 +196,12 @@ DEFAULT_SOURCES: dict[str, Source] = {
             name="pokeapi-data",
             repo="https://github.com/PokeAPI/pokeapi.git",
             ref="master",
+            # The type and dex tables feed the admin UI's list filters (#359).
             include=tuple(f"data/v2/csv/{f}" for f in
-                          ("pokemon_species.csv", "pokemon.csv", "pokemon_forms.csv")),
-            description="PokeAPI/pokeapi: Pokémon/form/species names (CSV) for the index",
+                          ("pokemon_species.csv", "pokemon.csv", "pokemon_forms.csv",
+                           "types.csv", "pokemon_types.csv", "pokemon_form_types.csv",
+                           "pokedexes.csv", "pokemon_dex_numbers.csv")),
+            description="PokeAPI/pokeapi: Pokémon/form/species names and types, regional dexes (CSV) for the index",
         ),
         ShowdownSource(
             name="showdown",

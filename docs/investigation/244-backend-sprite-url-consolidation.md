@@ -224,6 +224,14 @@ Server-rendered pages (Jinja2 + HTMX) in the sprite-service container. No separa
 
 Protected by app-level auth (an admin secret, like the API's `X-Admin-Secret`), not by the proxy. The backend's JWT with an admin flag is an option later.
 
+**Built in #359 (first PR: sign-in and Pokémon browser):**
+- **Sign-in with PokeTeamDex accounts:** the service checks email and password with the backend's `/auth/login` and `/auth/me`, then admits emails in `ADMIN_EMAILS`. No backend change (no admin flag on users). The session is a signed cookie holding only the email, re-checked against the list on every request.
+- **Pages only read; changes go through the admin API:** the page's script calls `/v1/admin` with the session cookie and an `X-Admin-UI` header, which the admin API now accepts besides `X-Admin-Secret`. Cross-site requests can't add the header, so the cookie can't be used for CSRF.
+- **Pokémon browser:** per field, the chosen file and the rule or pin behind it, and every candidate grouped by source; click to pin for every gen or one. Since #358 the API asks the sprite service on each request, so a pin shows in the app on its next request.
+- **Pokémon list:** every Pokémon in dex order with the app Pokédex's filters (generation, game, type; dex number or name), from PokéAPI's type and dex CSVs added to `pokeapi-data` (index schema 3). Brilliant Diamond / Shining Pearl uses `original-sinnoh`: the app's `updated-sinnoh` doesn't exist in PokéAPI.
+- **Navigation:** a forms bar on each Pokémon page (every Pokémon and form of the species), a contents panel for its fields, and a Pins page listing every pin.
+- **Split into three PRs:** this one; global defaults (a Defaults page per Pokédex/gen and field: pick a source and style, which goes to the top of that field's list with the current rules kept as fallbacks; the full drag + form editor behind an Advanced link); the unmatched queue and imports pages with their new API endpoints.
+
 ### 4.6 Backend and Flutter integration
 
 - New backend setting `SPRITE_SERVICE_URL`. When set, `/resolved`, `/varieties` and `/forms` fill `SpriteUrlsFull` from the sprite service. When unset or unreachable, they use today's builders (and log it), so rollout can be turned off at any time.

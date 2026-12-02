@@ -417,7 +417,7 @@ in the import's log; it never fails the import.
 
 After any import that changed something, the importer rebuilds
 `<SPRITES_DATA_DIR>/index.sqlite`: every image mapped to its PokéAPI Pokémon/form name (#356). It
-needs the `pokeapi-data` source (PokéAPI's name tables, ~170 KB), which `import --all` includes;
+needs the `pokeapi-data` source (PokéAPI's name, type and dex tables, ~270 KB), which `import --all` includes;
 until that's imported, imports print a warning and skip the index.
 
 ```bash
@@ -478,6 +478,28 @@ API at `http://api:8000`; when the sprite service runs in another compose projec
 undoes the change, and the cache expires within 7 days anyway. Since #358 the API asks the
 sprite service on every response instead of caching its URLs (next section), so sprite changes
 show on the next request whether or not the flush ran.
+
+### Sprite admin UI
+
+`https://<sprites host>/admin` is a web UI for the same admin API (#359). Sign in with your
+PokeTeamDex account: the service checks the email and password with the API's `/auth/login`, so
+it needs `BACKEND_URL` (the compose default reaches `http://api:8000`). Only emails in
+`SPRITES_ADMIN_EMAILS` (comma-separated) get in; leave it empty to turn the UI off. Set
+`SPRITES_SESSION_SECRET` (`openssl rand -hex 32`) so a restart doesn't sign you out. Then
+`docker compose up -d sprites`. The session cookie lasts 7 days, and removing an email from
+`SPRITES_ADMIN_EMAILS` signs that account out on its next request.
+
+- **Pokémon list** (`/admin/pokemon`): every Pokémon in dex order, with the app Pokédex's
+  filters (generation, game, type; sort by dex number or name) and a search by name or number.
+  The type and game filters need PokéAPI's type and dex tables, added to the `pokeapi-data`
+  source for #359: run `docker compose exec sprites python -m app.importers import pokeapi-data`
+  once after updating (it rebuilds the index).
+- **Pokémon page**: pick Pokédex (no gen) or a gen, and see every `SpriteUrlsFull` field's chosen
+  file next to every file that could fill it, grouped by source. A bar links the species' other
+  Pokémon and forms; a contents panel jumps to each field. Click a file to pin it, for every gen
+  or the gen shown; pinned fields have an Unpin button. Changes show in the app on its next
+  request.
+- **Pins** (`/admin/pins`): every pin in one place, with Unpin.
 
 ### API uses the sprite service
 
