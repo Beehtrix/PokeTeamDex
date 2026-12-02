@@ -336,3 +336,34 @@ def test_pins_page_lists_every_pin(signed_in):
     frag = signed_in.get("/admin/pins", headers={"HX-Request": "true"}).text
     assert frag.lstrip().startswith('<section id="panel" data-reload="/admin/pins"')
     assert "shellos-east" in frag and 'href="/admin/pokemon/shellos-east#f-icon"' in frag
+
+
+def _form_fields(html: str) -> dict[str, str]:
+    """What a browser submits for the filter form: every field, "All" as ""."""
+    import re
+    form = html[html.index('<form class="filters"'):html.index("</form>", html.index('<form class="filters"'))]
+    fields = {"q": re.search(r'name="q" value="([^"]*)"', form).group(1)}
+    for name, body in re.findall(r'<select name="(\w+)"[^>]*>(.*?)</select>', form, re.S):
+        chosen = re.search(r'<option value="([^"]*)" selected>', body)
+        fields[name] = chosen.group(1) if chosen else ""
+    if re.search(r'name="forms" value="true"[^>]*checked', form):
+        fields["forms"] = "true"
+    return fields
+
+
+def test_filter_form_round_trips_like_a_browser(signed_in):
+    """Gen 1 → Gen 2 → All, then a search with every filter on All: each
+    step submits the whole form, so "All" arrives as an empty value."""
+    page = signed_in.get("/admin/pokemon").text
+    for gen, expected in (("4", 2), ("6", 1), ("", 5)):
+        fields = {**_form_fields(page), "gen": gen}
+        r = signed_in.get("/admin/pokemon", params=fields)
+        assert r.status_code == 200, (fields, r.text[:200])
+        assert len(_keys(r.text)) == expected
+        page = r.text
+    assert _form_fields(page) == {"q": "", "gen": "", "type": "", "sort": "dex"}
+    # The search box's htmx request includes the whole form too.
+    r = signed_in.get("/admin/pokemon", params={**_form_fields(page), "q": "xern"}, headers={"HX-Request": "true"})
+    assert r.status_code == 200 and _keys(r.text) == ["xerneas", "xerneas-active", "xerneas-neutral"]
+    # A hand-typed bad value is ignored, not an error page.
+    assert signed_in.get("/admin/pokemon?gen=12&sort=nope").status_code == 200

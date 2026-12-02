@@ -150,22 +150,27 @@ def _no_index(request: Request) -> HTMLResponse:
 
 
 @router.get("/pokemon")
-def pokemon_index(request: Request, q: str = "",
-                  gen: int | None = Query(default=None, ge=1, le=9), game: str | None = None,
-                  type: str | None = None, sort: str = "dex", forms: bool = False) -> Response:
+def pokemon_index(request: Request, q: str = "", gen: str = "", game: str = "",
+                  type: str = "", sort: str = "dex", forms: bool = False) -> Response:
+    # The filter form sends every field, so "All" arrives as an empty value.
     if not current_admin(request):
         return _login_redirect(request)
     try:
         conn = _open(_settings(request))
     except _NoIndex:
         return _no_index(request)
-    filters = Filters(q=q.strip(), gen=gen, game=game or None, type=type or None, sort=sort, forms=forms)
+    filters = Filters(q=q.strip(), gen=_gen(gen), game=game or None, type=type or None, sort=sort, forms=forms)
     try:
         result = listing(conn, filters)
     finally:
         conn.close()
     name = "_results.html" if request.headers.get("HX-Request") else "pokemon_index.html"
     return render(request, name, f=result.filters, result=result)
+
+
+def _gen(value: str) -> int | None:
+    """1-9, or None for empty or anything else (no 422 page for a bad URL)."""
+    return int(value) if value.isdigit() and 1 <= int(value) <= 9 else None
 
 
 @router.get("/pokemon/{key}/icon")
